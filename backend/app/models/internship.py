@@ -90,26 +90,29 @@ class Internship(Base):
 
 
 class InternshipRoadmap(Base):
-    __tablename__ = "internship_roadmaps"
+    __tablename__ = "lo_trinh_thuc_tap"
     __table_args__ = (
-        UniqueConstraint("internship_id", "roadmap_id", name="uq_internship_roadmaps_roadmap"),
+        UniqueConstraint("dot_thuc_tap_id", "lo_trinh_id", name="uq_internship_roadmaps_roadmap"),
         ForeignKeyConstraint(
-            ["roadmap_id", "position"],
+            ["lo_trinh_id", "vi_tri"],
             ["lo_trinh_dao_tao.id", "lo_trinh_dao_tao.position"],
             name="fk_internship_roadmap_position",
             ondelete="RESTRICT",
             onupdate="RESTRICT",
         ),
         CheckConstraint(
-            "position IN ('BACKEND','FRONTEND','FULLSTACK','AI','BA','OTHER')",
+            "vi_tri IN ('BACKEND','FRONTEND','FULLSTACK','AI','BA','OTHER')",
             name="ck_internship_roadmaps_position",
         ),
     )
     internship_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("dot_thuc_tap.id", ondelete="CASCADE"), primary_key=True
+        "dot_thuc_tap_id",
+        UUID(as_uuid=True),
+        ForeignKey("dot_thuc_tap.id", ondelete="CASCADE"),
+        primary_key=True,
     )
-    position: Mapped[str] = mapped_column(String(20), primary_key=True)
-    roadmap_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    position: Mapped[str] = mapped_column("vi_tri", String(20), primary_key=True)
+    roadmap_id: Mapped[uuid.UUID] = mapped_column("lo_trinh_id", UUID(as_uuid=True), nullable=False)
     internship: Mapped[Internship] = relationship("Internship", back_populates="roadmap_configs")
     roadmap: Mapped[Roadmap] = relationship("Roadmap", lazy="joined")
 

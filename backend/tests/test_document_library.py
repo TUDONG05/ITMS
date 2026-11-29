@@ -430,17 +430,20 @@ def test_migration_indexes_legacy_resources_without_changing_content(library_dat
     db.commit()
     original = [content.resource_url for content in contents]
     migration = import_module("migrations.versions.0017_document_library")
+    rename_migration = import_module("migrations.versions.0021_vietnamese_table_names")
     with Operations.context(MigrationContext.configure(db.connection())):
+        rename_migration.downgrade()
         migration.downgrade()
         migration.upgrade()
         import_module("migrations.versions.0018_file_documents_only").upgrade()
+        rename_migration.upgrade()
     db.commit()
     db.expire_all()
     documents = list(db.scalars(select(Document)))
     assert len(documents) == 2
     assert all(document.positions == [] for document in documents)
     assert {document.format for document in documents} == {"pdf", "mp4"}
-    assert db.scalar(text("SELECT count(*) FROM learning_content_documents")) == 3
+    assert db.scalar(text("SELECT count(*) FROM tai_lieu_noi_dung_dao_tao")) == 3
     assert [db.get(LearningContent, content.id).resource_url for content in contents] == original
 
 
