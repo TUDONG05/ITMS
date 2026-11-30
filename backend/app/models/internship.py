@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     CheckConstraint,
@@ -14,15 +15,28 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    case,
+    func,
+    select,
 )
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.enums import InternshipMemberStatus, InternshipStatus
 
 if TYPE_CHECKING:
     from app.models.roadmap import Roadmap
     from app.models.user import User
+
+
+def internship_today() -> date:
+    return datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+
+
+OPEN_COHORT_STATUSES = (InternshipStatus.OPEN, InternshipStatus.ONGOING)
+ACTIVE_MEMBER_STATUSES = (InternshipMemberStatus.ACTIVE, InternshipMemberStatus.EXTENDED)
 
 
 class Internship(Base):
@@ -72,6 +86,23 @@ class Internship(Base):
         lazy="selectin",
         order_by="InternshipRoadmap.position",
     )
+
+    @hybrid_property
+    def effective_status(self) -> str:
+        if self.status in OPEN_COHORT_STATUSES and self.end_date < internship_today():
+            return InternshipStatus.COMPLETED
+        return self.status
+
+    @effective_status.inplace.expression
+    @classmethod
+    def _effective_status_expression(cls):
+        return case(
+            (
+                cls.status.in_(OPEN_COHORT_STATUSES) & (cls.end_date < internship_today()),
+                InternshipStatus.COMPLETED,
+            ),
+            else_=cls.status,
+        )
 
     @property
     def roadmap_ids(self) -> list[uuid.UUID]:
@@ -180,6 +211,33 @@ class InternshipMember(Base):
 
     intern: Mapped[User] = relationship("User", foreign_keys=[intern_id])
     mentor: Mapped[User | None] = relationship("User", foreign_keys=[mentor_id])
+    internship: Mapped[Internship] = relationship(viewonly=True)
+
+    @hybrid_property
+    def effective_status(self) -> str:
+        if self.status in ACTIVE_MEMBER_STATUSES:
+            end_date = self.end_date or (self.internship.end_date if self.internship else None)
+            if end_date is not None and end_date < internship_today():
+                return InternshipMemberStatus.COMPLETED
+        return self.status
+
+    @effective_status.inplace.expression
+    @classmethod
+    def _effective_status_expression(cls):
+        cohort_end_date = (
+            select(Internship.end_date)
+            .where(Internship.id == cls.internship_id)
+            .correlate_except(Internship)
+            .scalar_subquery()
+        )
+        return case(
+            (
+                cls.status.in_(ACTIVE_MEMBER_STATUSES)
+                & (func.coalesce(cls.end_date, cohort_end_date) < internship_today()),
+                InternshipMemberStatus.COMPLETED,
+            ),
+            else_=cls.status,
+        )
 
 
 class InternshipRequest(Base):

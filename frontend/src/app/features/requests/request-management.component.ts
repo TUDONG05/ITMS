@@ -118,9 +118,7 @@ import {
               (nzOnConfirm)="approveAllApps()"
               [nzLoading]="isBatchSubmitting()"
             >
-              <span nz-icon nzType="check-all"></span> Duyệt tất cả ({{
-                pendingApplicationsCount()
-              }})
+              <span nz-icon nzType="check"></span> Duyệt tất cả ({{ pendingApplicationsCount() }})
             </button>
           </div>
         </div>

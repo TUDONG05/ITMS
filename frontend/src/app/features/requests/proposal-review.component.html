@@ -1,0 +1,139 @@
+<div class="feature-page-layout">
+  <header class="feature-page-header">
+    <h1 class="feature-page-title">Duyệt đề xuất thực tập</h1>
+  </header>
+
+  <nz-card [nzBordered]="false">
+    <div class="filters">
+      <div class="filter">
+        <label for="proposal-status">Trạng thái</label>
+        <nz-select
+          nzId="proposal-status"
+          [ngModel]="statusFilter()"
+          (ngModelChange)="statusFilter.set($event)"
+        >
+          <nz-option nzValue="" nzLabel="Tất cả trạng thái" />
+          <nz-option nzValue="PENDING" nzLabel="Chờ duyệt" />
+          <nz-option nzValue="APPROVED" nzLabel="Đã duyệt" />
+          <nz-option nzValue="REJECTED" nzLabel="Đã từ chối" />
+        </nz-select>
+      </div>
+      <div class="filter">
+        <label for="proposal-type">Loại đề xuất</label>
+        <nz-select
+          nzId="proposal-type"
+          [ngModel]="typeFilter()"
+          (ngModelChange)="typeFilter.set($event)"
+        >
+          <nz-option nzValue="" nzLabel="Tất cả loại đề xuất" />
+          <nz-option nzValue="EXTEND" [nzLabel]="types.EXTEND" />
+          <nz-option nzValue="STOP" [nzLabel]="types.STOP" />
+          <nz-option nzValue="COMPLETE" [nzLabel]="types.COMPLETE" />
+        </nz-select>
+      </div>
+    </div>
+
+    @if (loadFailed()) {
+      <p role="alert">Không thể tải danh sách đề xuất thực tập.</p>
+      <button nz-button nzType="default" (click)="loadProposals()">Thử lại</button>
+    } @else {
+      <nz-table
+        #proposalTable
+        [nzData]="filteredProposals()"
+        [nzLoading]="loading()"
+        [nzScroll]="{ x: '760px' }"
+        nzNoResult="Không có đề xuất phù hợp"
+      >
+        <thead>
+          <tr>
+            <th scope="col">Thực tập sinh</th>
+            <th scope="col">Đợt thực tập</th>
+            <th scope="col">Người đề xuất</th>
+            <th scope="col">Loại đề xuất</th>
+            <th scope="col">Ngày gửi</th>
+            <th scope="col">Trạng thái</th>
+            <th scope="col">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (proposal of proposalTable.data; track proposal.id) {
+            <tr>
+              <td>{{ proposal.intern_name ?? proposal.intern_email ?? 'Không rõ' }}</td>
+              <td>{{ proposal.internship_name ?? 'Không rõ' }}</td>
+              <td>{{ proposal.mentor_name ?? 'Không rõ' }}</td>
+              <td>{{ types[proposal.type] }}</td>
+              <td>{{ proposal.created_at | date: 'dd/MM/yyyy' }}</td>
+              <td>
+                <nz-tag [nzColor]="statuses[proposal.status].color">
+                  {{ statuses[proposal.status].label }}
+                </nz-tag>
+              </td>
+              <td>
+                <button nz-button nzType="link" (click)="openProposal(proposal)">
+                  {{ proposal.status === 'PENDING' ? 'Xem và duyệt' : 'Xem chi tiết' }}
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </nz-table>
+    }
+  </nz-card>
+</div>
+
+<nz-modal
+  [nzVisible]="selected() !== null"
+  nzTitle="Chi tiết đề xuất thực tập"
+  [nzMaskClosable]="false"
+  [nzClosable]="!submitting()"
+  [nzKeyboard]="!submitting()"
+  (nzOnCancel)="closeProposal()"
+>
+  <ng-container *nzModalContent>
+    @if (selected(); as proposal) {
+      <dl class="details">
+        <dt>Thực tập sinh</dt>
+        <dd>{{ proposal.intern_name ?? proposal.intern_email ?? 'Không rõ' }}</dd>
+        <dt>Đợt thực tập</dt>
+        <dd>{{ proposal.internship_name ?? 'Không rõ' }}</dd>
+        <dt>Người đề xuất</dt>
+        <dd>{{ proposal.mentor_name ?? 'Không rõ' }}</dd>
+        <dt>Loại đề xuất</dt>
+        <dd>{{ types[proposal.type] }}</dd>
+        @if (proposal.requested_end_date) {
+          <dt>Ngày kết thúc đề xuất</dt>
+          <dd>{{ proposal.requested_end_date | date: 'dd/MM/yyyy' }}</dd>
+        }
+        <dt>Lý do</dt>
+        <dd>{{ proposal.reason }}</dd>
+        <dt>Trạng thái</dt>
+        <dd>{{ statuses[proposal.status].label }}</dd>
+        @if (proposal.reviewed_at) {
+          <dt>Thời gian xử lý</dt>
+          <dd>{{ proposal.reviewed_at | date: 'dd/MM/yyyy HH:mm' }}</dd>
+        }
+        @if (proposal.review_note) {
+          <dt>Ghi chú xử lý</dt>
+          <dd>{{ proposal.review_note }}</dd>
+        }
+      </dl>
+      @if (proposal.status === 'PENDING') {
+        <label class="review-note">
+          Ghi chú xử lý (không bắt buộc)
+          <textarea nz-input rows="3" [(ngModel)]="reviewNote" [disabled]="submitting()"></textarea>
+        </label>
+      }
+    }
+  </ng-container>
+  <ng-container *nzModalFooter>
+    <button nz-button [disabled]="submitting()" (click)="closeProposal()">Đóng</button>
+    @if (selected()?.status === 'PENDING') {
+      <button nz-button nzDanger [disabled]="submitting()" (click)="review('REJECTED')">
+        Từ chối
+      </button>
+      <button nz-button nzType="primary" [disabled]="submitting()" (click)="review('APPROVED')">
+        Phê duyệt
+      </button>
+    }
+  </ng-container>
+</nz-modal>
