@@ -134,7 +134,7 @@ class DocumentService:
         except IntegrityError as exc:
             if (
                 getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-                == "tai_lieu_duong_dan_key"
+                == "tai_lieu_url_key"
             ):
                 raise HTTPException(409, "URL này đã có trong thư viện tài liệu.") from exc
             raise
@@ -200,7 +200,7 @@ class DocumentService:
             db.rollback()
             if (
                 getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-                == "tai_lieu_duong_dan_key"
+                == "tai_lieu_url_key"
             ):
                 raise HTTPException(409, "URL này đã có trong thư viện tài liệu.") from exc
             raise

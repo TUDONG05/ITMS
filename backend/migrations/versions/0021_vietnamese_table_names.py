@@ -21,7 +21,6 @@ COLUMN_RENAMES = {
     "tai_lieu": (
         ("title", "tieu_de"),
         ("description", "mo_ta"),
-        ("url", "duong_dan"),
         ("format", "dinh_dang"),
         ("positions", "vi_tri_ap_dung"),
         ("original_filename", "ten_tep_goc"),
@@ -48,13 +47,13 @@ def upgrade() -> None:
             op.alter_column(table, old_name, new_column_name=new_name)
 
     op.execute(
-        "ALTER TABLE tai_lieu RENAME CONSTRAINT document_library_url_key TO tai_lieu_duong_dan_key"
+        "ALTER TABLE tai_lieu RENAME CONSTRAINT document_library_url_key TO tai_lieu_url_key"
     )
 
 
 def downgrade() -> None:
     op.execute(
-        "ALTER TABLE tai_lieu RENAME CONSTRAINT tai_lieu_duong_dan_key TO document_library_url_key"
+        "ALTER TABLE tai_lieu RENAME CONSTRAINT tai_lieu_url_key TO document_library_url_key"
     )
 
     for table, renames in COLUMN_RENAMES.items():

@@ -70,7 +70,7 @@ content_documents = Table(
 class Document(Base):
     __tablename__ = "tai_lieu"
     __table_args__ = (
-        UniqueConstraint("duong_dan", name="tai_lieu_duong_dan_key"),
+        UniqueConstraint("url", name="tai_lieu_url_key"),
         CheckConstraint(
             "dinh_dang IN (" + ",".join(repr(value) for value in DOCUMENT_FILE_FORMATS) + ")",
             name="ck_documents_file_format",
@@ -90,7 +90,7 @@ class Document(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column("tieu_de", String(255), nullable=False)
     description: Mapped[str | None] = mapped_column("mo_ta", Text, nullable=True)
-    url: Mapped[str] = mapped_column("duong_dan", Text, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False)
     format: Mapped[str] = mapped_column("dinh_dang", String(20), nullable=False)
     positions: Mapped[list[str]] = mapped_column(
         "vi_tri_ap_dung", JSONB, nullable=False, default=list, server_default="[]"

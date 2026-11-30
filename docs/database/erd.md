@@ -83,7 +83,7 @@ erDiagram
         uuid id PK
         varchar tieu_de
         text mo_ta "NULL"
-        text duong_dan UK
+        text url UK
         varchar dinh_dang
         jsonb vi_tri_ap_dung
         varchar ten_tep_goc "NULL"
