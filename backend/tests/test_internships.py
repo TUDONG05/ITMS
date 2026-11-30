@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Generator
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,7 +18,8 @@ def client() -> TestClient:
 
 
 @pytest.fixture
-def test_data() -> Generator[dict[str, User]]:
+def test_data(monkeypatch: pytest.MonkeyPatch) -> Generator[dict[str, User]]:
+    monkeypatch.setattr("app.models.internship.internship_today", lambda: date(2026, 5, 1))
     factory = get_session_factory()
     session = factory()
 

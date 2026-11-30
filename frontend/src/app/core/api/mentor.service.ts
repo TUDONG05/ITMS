@@ -294,7 +294,7 @@ export class MentorService {
 
 export interface InternshipProposalCreatePayload {
   member_id: string;
-  type: 'EXTEND' | 'STOP' | 'COMPLETE' | 'TERMINATE';
+  type: 'EXTEND' | 'STOP' | 'TERMINATE';
   reason: string;
   requested_end_date?: string | null;
 }

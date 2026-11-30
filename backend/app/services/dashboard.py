@@ -6,10 +6,11 @@ from datetime import UTC, datetime
 from sqlalchemy import and_, func
 from sqlalchemy.orm import Query, Session
 
-from app.models.enums import InternshipMemberStatus, InternshipStatus, UserRole, UserStatus
+from app.models.enums import InternshipStatus, UserRole, UserStatus
 from app.models.evaluation import Evaluation
 from app.models.exam import Quiz, QuizAttempt
 from app.models.internship import (
+    ACTIVE_MEMBER_STATUSES,
     Internship,
     InternshipApplication,
     InternshipMember,
@@ -27,7 +28,6 @@ from app.schemas.dashboard import (
 )
 
 OPEN_TASK_STATUSES = ("TODO", "SUBMITTED", "REVISION_REQUIRED")
-ACTIVE_MEMBER_STATUSES = (InternshipMemberStatus.ACTIVE, InternshipMemberStatus.EXTENDED)
 
 
 class DashboardService:
@@ -58,7 +58,9 @@ class DashboardService:
             InternshipMember.internship_id.in_(internships.with_entities(Internship.id))
         )
         member_ids = members.with_entities(InternshipMember.id)
-        active_members = members.filter(InternshipMember.status.in_(ACTIVE_MEMBER_STATUSES))
+        active_members = members.filter(
+            InternshipMember.effective_status.in_(ACTIVE_MEMBER_STATUSES)
+        )
         tasks = DashboardService._tasks(db, member_ids)
         metrics = [
             DashboardMetricRead(
@@ -79,12 +81,14 @@ class DashboardService:
                 key="ongoing_internships",
                 label="Đợt thực tập đang diễn ra",
                 value=internships.filter(
-                    Internship.status.in_((InternshipStatus.OPEN, InternshipStatus.ONGOING))
+                    Internship.effective_status.in_(
+                        (InternshipStatus.OPEN, InternshipStatus.ONGOING)
+                    )
                 ).count(),
             ),
             DashboardMetricRead(
                 key="pending_requests",
-                label="Yêu cầu chờ duyệt",
+                label="Đơn đăng ký chờ duyệt",
                 value=db.query(InternshipApplication)
                 .filter(
                     InternshipApplication.internship_id.in_(
@@ -120,7 +124,9 @@ class DashboardService:
     @staticmethod
     def _build_mentor(db: Session, members: Query[InternshipMember]) -> DashboardRead:
         member_ids = members.with_entities(InternshipMember.id)
-        active_members = members.filter(InternshipMember.status.in_(ACTIVE_MEMBER_STATUSES))
+        active_members = members.filter(
+            InternshipMember.effective_status.in_(ACTIVE_MEMBER_STATUSES)
+        )
         tasks = DashboardService._tasks(db, member_ids)
         metrics = [
             DashboardMetricRead(
@@ -153,7 +159,9 @@ class DashboardService:
     @staticmethod
     def _build_intern(db: Session, members: Query[InternshipMember]) -> DashboardRead:
         member_ids = members.with_entities(InternshipMember.id)
-        active_members = members.filter(InternshipMember.status.in_(ACTIVE_MEMBER_STATUSES))
+        active_members = members.filter(
+            InternshipMember.effective_status.in_(ACTIVE_MEMBER_STATUSES)
+        )
         tasks = DashboardService._tasks(db, member_ids)
         status_column = task_status_for_members(member_ids)
         completed_quizzes = DashboardService._current_roadmap_rows(

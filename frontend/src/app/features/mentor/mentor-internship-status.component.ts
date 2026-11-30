@@ -123,7 +123,7 @@ import {
               <span nz-icon nzType="flag"></span>
             </div>
             <div class="metric-info">
-              <span class="metric-label">Đã hoàn thành</span>
+              <span class="metric-label">Đã kết thúc</span>
               <strong class="metric-value">{{ completedInternsCount() }}</strong>
             </div>
           </div>
@@ -158,7 +158,7 @@ import {
                   <nz-option nzValue="ACTIVE" nzLabel="Đang thực tập (ACTIVE)"></nz-option>
                   <nz-option nzValue="EXTENDED" nzLabel="Đã gia hạn (EXTENDED)"></nz-option>
                   <nz-option nzValue="STOPPED" nzLabel="Đã dừng (STOPPED)"></nz-option>
-                  <nz-option nzValue="COMPLETED" nzLabel="Đã hoàn thành (COMPLETED)"></nz-option>
+                  <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
                 </nz-select>
               </div>
             </div>
@@ -404,10 +404,6 @@ import {
                       [nzDisabled]="hasPendingExtendProposal(intern.id)"
                     ></nz-option>
                     <nz-option nzValue="STOP" nzLabel="Dừng thực tập (Hủy / Thôi việc)"></nz-option>
-                    <nz-option
-                      nzValue="COMPLETE"
-                      nzLabel="Kết thúc thực tập (Hoàn thành)"
-                    ></nz-option>
                   </nz-select>
                 </nz-form-control>
               </nz-form-item>
@@ -925,7 +921,7 @@ export class MentorInternshipStatusComponent implements OnInit {
   // Selected intern & Modal state
   readonly selectedIntern = signal<MentorInternListItem | null>(null);
   isModalVisible = false;
-  proposalType: 'EXTEND' | 'STOP' | 'COMPLETE' = 'EXTEND';
+  proposalType: 'EXTEND' | 'STOP' = 'EXTEND';
   proposalEndDate: Date | null = null;
   proposalReason = '';
 
@@ -1049,7 +1045,7 @@ export class MentorInternshipStatusComponent implements OnInit {
 
   getProposalDisabledTooltip(intern: MentorInternListItem): string {
     if (intern.status === 'COMPLETED') {
-      return 'Thực tập sinh đã hoàn thành kỳ thực tập';
+      return 'Kỳ thực tập đã kết thúc';
     }
     if (intern.status === 'STOPPED') {
       return 'Thực tập sinh đã dừng thực tập';
@@ -1062,9 +1058,8 @@ export class MentorInternshipStatusComponent implements OnInit {
     this.proposalReason = '';
     this.proposalEndDate = null;
 
-    // If intern has pending extend proposal, default to STOP or COMPLETE
     if (this.hasPendingExtendProposal(intern.id)) {
-      this.proposalType = 'COMPLETE';
+      this.proposalType = 'STOP';
     } else {
       this.proposalType = 'EXTEND';
       // Default end date + 30 days
@@ -1215,7 +1210,7 @@ export class MentorInternshipStatusComponent implements OnInit {
       case 'EXTENDED':
         return 'Đã gia hạn';
       case 'COMPLETED':
-        return 'Đã hoàn thành';
+        return 'Đã kết thúc';
       case 'STOPPED':
         return 'Đã dừng';
       default:

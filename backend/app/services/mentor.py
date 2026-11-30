@@ -74,7 +74,7 @@ class MentorService:
             query = query.filter(InternshipMember.mentor_id == current_user.id)
 
         if status_filter:
-            query = query.filter(InternshipMember.status == status_filter)
+            query = query.filter(InternshipMember.effective_status == status_filter)
 
         if internship_id:
             query = query.filter(InternshipMember.internship_id == internship_id)
@@ -148,7 +148,7 @@ class MentorService:
                     roadmap_name=roadmap_name,
                     mentor_id=member.mentor_id,
                     mentor_name=mentor_name,
-                    status=member.status,
+                    status=member.effective_status,
                     position=member.position,
                     start_date=member.start_date,
                     end_date=member.end_date,
@@ -567,7 +567,7 @@ class MentorService:
             internship=InternshipBriefSchema(
                 id=internship.id if internship else member.internship_id,
                 name=internship.name if internship else "Unknown",
-                status=internship.status if internship else "UNKNOWN",
+                status=internship.effective_status if internship else "UNKNOWN",
                 start_date=internship.start_date if internship else None,
                 end_date=internship.end_date if internship else None,
             ),
@@ -586,7 +586,7 @@ class MentorService:
             assignment_history=assignment_history,
             start_date=member.start_date,
             end_date=member.end_date,
-            status=member.status,
+            status=member.effective_status,
             position=member.position,
         )
 
