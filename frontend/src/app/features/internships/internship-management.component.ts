@@ -115,7 +115,6 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
           [nzLoading]="isLoading()"
           [nzShowPagination]="true"
           [nzPageSize]="10"
-          [nzScroll]="{ x: '900px' }"
           class="responsive-table internship-table"
         >
           <thead>
@@ -626,6 +625,7 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
 
       .table-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         justify-content: center;
 
@@ -633,6 +633,14 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
           border-color: #1890ff;
           color: #1890ff;
           font-weight: 600;
+        }
+      }
+
+      @media (768px < width <= 1024px) {
+        .internship-table th,
+        .internship-table td {
+          padding-inline: 8px;
+          overflow-wrap: anywhere;
         }
       }
 
@@ -1108,7 +1116,7 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
 
           .btn-manage-intern,
           .btn-edit-batch {
-            flex: 1 1 0 !important;
+            flex: 1 0 auto !important;
             min-width: 0 !important;
             width: auto !important;
             min-height: 38px !important;
