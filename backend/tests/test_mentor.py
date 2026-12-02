@@ -21,7 +21,10 @@ def client() -> TestClient:
 
 
 @pytest.fixture
-def mentor_test_data() -> Generator[dict[str, User | Internship | InternshipMember]]:
+def mentor_test_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[dict[str, User | Internship | InternshipMember]]:
+    monkeypatch.setattr("app.models.internship.internship_today", lambda: date(2026, 7, 1))
     factory = get_session_factory()
     session = factory()
 

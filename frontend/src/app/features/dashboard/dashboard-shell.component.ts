@@ -39,6 +39,7 @@ import { TaskManagementComponent } from '../tasks/task-management.component';
 import { TrainingManagementComponent } from '../training/training-management.component';
 import { DocumentManagementComponent } from '../documents/document-management.component';
 import { UserManagementComponent } from '../users/user-management.component';
+import { ProposalReviewComponent } from '../requests/proposal-review.component';
 import { RequestManagementComponent } from '../requests/request-management.component';
 import { NotificationManagementComponent } from '../notifications/notification-management.component';
 import { Notification, NotificationService } from '../../core/api/notification.service';
@@ -171,6 +172,7 @@ const dashboards: Record<Role, Dashboard> = {
       { id: 'documents', label: 'Quản lý tài liệu', icon: 'file-text' },
       { id: 'evaluations', label: 'Quản lý đánh giá', icon: 'star' },
       { id: 'requests', label: 'Duyệt đơn đăng ký', icon: 'solution' },
+      { id: 'proposals', label: 'Duyệt đề xuất thực tập', icon: 'audit' },
       ...common,
     ],
     metrics: [
@@ -196,9 +198,9 @@ const dashboards: Record<Role, Dashboard> = {
         icon: 'solution',
       },
       {
-        label: 'Yêu cầu chờ duyệt',
+        label: 'Đơn đăng ký chờ duyệt',
         value: '5',
-        note: 'Gia hạn, dừng, kết thúc',
+        note: 'Đơn tham gia đợt thực tập',
         tone: 'pink',
         icon: 'audit',
       },
@@ -240,6 +242,7 @@ const dashboards: Record<Role, Dashboard> = {
     DocumentManagementComponent,
     UserManagementComponent,
     RequestManagementComponent,
+    ProposalReviewComponent,
     NotificationManagementComponent,
     AssistantChatComponent,
     ChangePasswordComponent,
@@ -742,8 +745,9 @@ const dashboards: Record<Role, Dashboard> = {
               <!-- UC-14: Quản lý người dùng -->
               <app-user-management [initialRole]="metricUserRole" />
             } @else if (section() === 'requests') {
-              <!-- UC-17: Quản lý yêu cầu thực tập -->
               <app-request-management />
+            } @else if (section() === 'proposals' && role() === 'ADMIN') {
+              <app-proposal-review />
             } @else if (section() === 'interns' && (role() === 'MENTOR' || role() === 'ADMIN')) {
               <!-- UC-11 + UC-13: Mentor quản lý thực tập và gửi đề xuất trạng thái -->
               <app-mentor-intern-management />
