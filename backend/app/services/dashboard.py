@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from sqlalchemy import and_, func
 from sqlalchemy.orm import Query, Session
 
+from app.models.document import DOCUMENT_FILE_FORMATS, Document
 from app.models.enums import InternshipMemberStatus, InternshipStatus, UserRole, UserStatus
 from app.models.evaluation import Evaluation
 from app.models.exam import Quiz, QuizAttempt
@@ -97,6 +98,11 @@ class DashboardService:
             DashboardMetricRead(
                 key="total_roadmaps", label="Lộ trình", value=db.query(Roadmap).count()
             ),
+            DashboardMetricRead(
+                key="total_documents",
+                label="Số lượng tài liệu",
+                value=db.query(Document).filter(Document.format.in_(DOCUMENT_FILE_FORMATS)).count(),
+            ),
             DashboardMetricRead(key="total_tasks", label="Tổng task", value=tasks.count()),
             DashboardMetricRead(
                 key="published_evaluations",
@@ -131,6 +137,17 @@ class DashboardService:
                 key="pending_reviews",
                 label="Bài nộp chờ review",
                 value=tasks.filter(Task.status == "SUBMITTED").count(),
+            ),
+            DashboardMetricRead(
+                key="pending_quiz_gradings",
+                label="Bài kiểm tra chờ chấm",
+                value=db.query(QuizAttempt)
+                .filter(
+                    QuizAttempt.internship_member_id.in_(member_ids),
+                    QuizAttempt.submitted_at.is_not(None),
+                    QuizAttempt.grading_status == "PENDING_GRADING",
+                )
+                .count(),
             ),
             DashboardMetricRead(
                 key="draft_evaluations",

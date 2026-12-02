@@ -247,6 +247,12 @@ const dashboards: Record<Role, Dashboard> = {
 
   styles: [
     `
+      @media (min-width: 1101px) {
+        .metric-grid--mentor {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+      }
+
       :host ::ng-deep {
         nz-sider.sidebar,
         .sidebar {
@@ -622,7 +628,7 @@ const dashboards: Record<Role, Dashboard> = {
                   </div>
                 </nz-result>
               } @else {
-                <section class="metric-grid">
+                <section class="metric-grid" [class.metric-grid--mentor]="role() === 'MENTOR'">
                   @for (metric of visibleMetrics(); track metric.label) {
                     <nz-card
                       class="metric-card"
@@ -663,79 +669,63 @@ const dashboards: Record<Role, Dashboard> = {
                     </nz-card>
                   }
                 </section>
-                <section class="dashboard-grid">
-                  <nz-card class="panel panel--wide" [nzBordered]="false">
-                    <div class="panel__title">
-                      <h2>
-                        {{
-                          dashboard().roleLabel === 'Mentor'
-                            ? 'Danh sách Intern của tôi'
-                            : dashboard().roleLabel === 'Quản trị viên'
-                              ? 'Đợt thực tập gần đây'
-                              : 'Task gần đây'
-                        }}
-                      </h2>
-                      <button
-                        nz-button
-                        nzType="link"
-                        (click)="
-                          dashboard().roleLabel === 'Mentor'
-                            ? choose('interns')
-                            : dashboard().roleLabel === 'Quản trị viên'
-                              ? choose('internships')
-                              : choose('tasks')
-                        "
-                      >
-                        Xem tất cả
-                      </button>
-                    </div>
-                    @if (dashboardData()?.recent_items?.length) {
-                      <div class="table-head">
-                        <span>Tên / thông tin</span><span>Trạng thái</span><span>Hạn</span>
-                      </div>
-                      @for (row of dashboardData()?.recent_items; track row.title) {
-                        <div class="table-row">
-                          <span
-                            ><b>{{ row.title }}</b
-                            ><small>{{ row.subtitle }}</small></span
-                          >
-                          <nz-tag [nzColor]="statusColor(row.status || '')" class="tag">{{
-                            statusLabel(row.status || '')
-                          }}</nz-tag>
-                          <span>{{ row.due_at ? (row.due_at | date: 'dd/MM/yyyy') : '-' }}</span>
-                        </div>
-                      }
-                    } @else {
-                      <nz-empty nzNotFoundContent="Không có dữ liệu"></nz-empty>
-                    }
-                  </nz-card>
-
-                  @if (dashboardData()?.progress) {
-                    <nz-card class="panel" [nzBordered]="false">
+                @if (role() === 'INTERN') {
+                  <section class="dashboard-grid">
+                    <nz-card class="panel panel--wide" [nzBordered]="false">
                       <div class="panel__title">
-                        <h2>Lộ trình & tiến độ</h2>
-                        <button nz-button nzType="link" (click)="choose(detailsTarget())">
-                          Xem chi tiết
+                        <h2>Task gần đây</h2>
+                        <button nz-button nzType="link" (click)="choose('tasks')">
+                          Xem tất cả
                         </button>
                       </div>
-                      <div style="padding: 20px 0; text-align: center;">
-                        <nz-progress
-                          nz-tooltip
-                          [nzTooltipTitle]="progressTooltip(dashboardData()?.progress)"
-                          nzTooltipPlacement="top"
-                          [nzPercent]="formatPercentNumber(dashboardData()?.progress?.percent)"
-                          [nzFormat]="formatProgress"
-                          nzType="circle"
-                        ></nz-progress>
-                        <p style="margin-top: 10px;">
-                          Hoàn thành {{ dashboardData()?.progress?.completed }}/{{
-                            dashboardData()?.progress?.total
-                          }}
-                        </p>
-                      </div>
+                      @if (dashboardData()?.recent_items?.length) {
+                        <div class="table-head">
+                          <span>Tên / thông tin</span><span>Trạng thái</span><span>Hạn</span>
+                        </div>
+                        @for (row of dashboardData()?.recent_items; track row.title) {
+                          <div class="table-row">
+                            <span
+                              ><b>{{ row.title }}</b
+                              ><small>{{ row.subtitle }}</small></span
+                            >
+                            <nz-tag [nzColor]="statusColor(row.status || '')" class="tag">{{
+                              statusLabel(row.status || '')
+                            }}</nz-tag>
+                            <span>{{ row.due_at ? (row.due_at | date: 'dd/MM/yyyy') : '-' }}</span>
+                          </div>
+                        }
+                      } @else {
+                        <nz-empty nzNotFoundContent="Không có dữ liệu"></nz-empty>
+                      }
                     </nz-card>
-                  }
-                </section>
+
+                    @if (dashboardData()?.progress) {
+                      <nz-card class="panel" [nzBordered]="false">
+                        <div class="panel__title">
+                          <h2>Lộ trình & tiến độ</h2>
+                          <button nz-button nzType="link" (click)="choose('roadmap')">
+                            Xem chi tiết
+                          </button>
+                        </div>
+                        <div style="padding: 20px 0; text-align: center;">
+                          <nz-progress
+                            nz-tooltip
+                            [nzTooltipTitle]="progressTooltip(dashboardData()?.progress)"
+                            nzTooltipPlacement="top"
+                            [nzPercent]="formatPercentNumber(dashboardData()?.progress?.percent)"
+                            [nzFormat]="formatProgress"
+                            nzType="circle"
+                          ></nz-progress>
+                          <p style="margin-top: 10px;">
+                            Hoàn thành {{ dashboardData()?.progress?.completed }}/{{
+                              dashboardData()?.progress?.total
+                            }}
+                          </p>
+                        </div>
+                      </nz-card>
+                    }
+                  </section>
+                }
               }
             } @else if (section() === 'profile') {
               <!-- UC-5: Hồ sơ cá nhân -->
@@ -902,6 +892,7 @@ export class DashboardShellComponent implements OnInit, OnDestroy {
     pending_requests: { tone: 'pink', icon: 'audit' },
     published_evaluations: { tone: 'orange', icon: 'star' },
     total_roadmaps: { tone: 'purple', icon: 'read' },
+    total_documents: { tone: 'blue', icon: 'file-text' },
     assigned_interns: { tone: 'blue', icon: 'team' },
     cohort_tasks: { tone: 'green', icon: 'check-square' },
     assigned_tasks: { tone: 'orange', icon: 'check-square' },
@@ -911,6 +902,7 @@ export class DashboardShellComponent implements OnInit, OnDestroy {
     completed_quizzes: { tone: 'purple', icon: 'form' },
     latest_evaluation_score: { tone: 'orange', icon: 'star' },
     pending_reviews: { tone: 'pink', icon: 'file-text' },
+    pending_quiz_gradings: { tone: 'purple', icon: 'form' },
     draft_evaluations: { tone: 'orange', icon: 'star' },
   };
   protected readonly role = signal<Role>(Role.Admin);
@@ -1044,6 +1036,7 @@ export class DashboardShellComponent implements OnInit, OnDestroy {
       pending_requests: 'requests',
       published_evaluations: 'evaluations',
       total_roadmaps: 'training',
+      total_documents: 'documents',
       assigned_interns: 'interns',
       cohort_tasks: 'tasks',
       assigned_tasks: 'tasks',
@@ -1053,12 +1046,17 @@ export class DashboardShellComponent implements OnInit, OnDestroy {
       completed_quizzes: 'quizzes',
       latest_evaluation_score: 'evaluations',
       pending_reviews: 'tasks',
+      pending_quiz_gradings: 'interns',
       draft_evaluations: 'evaluations',
     };
     return targets[key] ?? null;
   }
 
   protected openMetric(key: string): void {
+    if (key === 'pending_quiz_gradings') {
+      this.openPendingQuizGradings();
+      return;
+    }
     const target = this.metricTarget(key);
     if (target) {
       this.openSection(target);
@@ -1087,14 +1085,6 @@ export class DashboardShellComponent implements OnInit, OnDestroy {
     this.notifService.clear();
     this.authService.clearSession();
     void this.router.navigate(['/login']);
-  }
-
-  protected detailsTarget(): string {
-    return this.role() === Role.Intern
-      ? 'roadmap'
-      : this.role() === Role.Mentor
-        ? 'interns'
-        : 'training';
   }
 
   private normalizeSection(role: Role, section: string): string {
@@ -1197,9 +1187,7 @@ export class DashboardShellComponent implements OnInit, OnDestroy {
     }
     this.isNotifPopoverVisible = false;
     if (this.role() === 'MENTOR' && n.title.startsWith('Bài kiểm tra cần chấm')) {
-      this.router.navigate(['/dashboard', 'mentor'], {
-        queryParams: { section: 'interns', openPendingGradings: '1' },
-      });
+      this.openPendingQuizGradings();
       return;
     }
     if (this.role() === 'INTERN' && n.title.startsWith('Đã có điểm bài kiểm tra')) {
@@ -1207,6 +1195,12 @@ export class DashboardShellComponent implements OnInit, OnDestroy {
       return;
     }
     this.choose('notifications');
+  }
+
+  private openPendingQuizGradings(): void {
+    void this.router.navigate(['/dashboard', 'mentor'], {
+      queryParams: { section: 'interns', openPendingGradings: '1' },
+    });
   }
 
   protected viewAllNotifications(): void {
