@@ -228,15 +228,18 @@ body [class*=' ant-'] {
 }
 
 .input-wrapper input::placeholder {
-  color: #94a3b8;
+  color: #64748b;
 }
 
 .password-toggle {
-  right: 14px;
+  right: 7px;
   display: grid;
+  width: 32px;
+  height: 32px;
   place-items: center;
   padding: 0;
   border: 0;
+  color: #64748b;
   background: transparent;
   cursor: pointer;
 }
@@ -278,7 +281,7 @@ body [class*=' ant-'] {
 }
 
 .form-options a {
-  color: #0284c7;
+  color: #0369a1;
   font-weight: 600;
   text-decoration: none;
 }
@@ -508,6 +511,10 @@ nz-layout.dashboard-main {
   margin-right: 12px;
   font-size: 17px;
 }
+.sidebar__nav.ant-menu .ant-menu-item-selected {
+  color: #075985;
+}
+
 .sidebar__label {
   overflow: hidden;
   white-space: nowrap;
@@ -823,7 +830,7 @@ nz-layout.dashboard-main {
 
 .breadcrumb {
   margin-bottom: 10px;
-  color: #6f7f98;
+  color: #586981;
   font-size: 12px;
 }
 .breadcrumb span {
