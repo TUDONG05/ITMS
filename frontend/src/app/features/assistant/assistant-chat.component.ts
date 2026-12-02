@@ -37,7 +37,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
         aria-label="Mở Trợ lý dữ liệu ITMS"
         (click)="open()"
       >
-        <img src="/chat_bot_logo.png" alt="" />
+        <img src="/itms-logo.png" alt="" />
       </button>
     }
 
@@ -51,7 +51,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
         <header class="assistant-header">
           <div class="assistant-brand">
             <span class="assistant-avatar" aria-hidden="true">
-              <img src="/chat_bot_logo.png" alt="" />
+              <img src="/itms-logo.png" alt="" />
             </span>
             <span class="assistant-brand__text">
               <strong id="assistant-title">Trợ lý dữ liệu ITMS</strong>
@@ -126,7 +126,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
           } @else if (messages().length === 0) {
             <div class="assistant-welcome">
               <span class="assistant-message-avatar" aria-hidden="true">
-                <img src="/chat_bot_logo.png" alt="" />
+                <img src="/itms-logo.png" alt="" />
               </span>
               <div class="assistant-bubble">
                 Chào bạn! Tôi có thể giúp tra cứu roadmap, tiến độ, task, deadline, kết quả quiz và
@@ -141,7 +141,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
               >
                 @if (message.role !== 'USER') {
                   <span class="assistant-message-avatar" aria-hidden="true">
-                    <img src="/chat_bot_logo.png" alt="" />
+                    <img src="/itms-logo.png" alt="" />
                   </span>
                 }
                 <div class="assistant-message__body">
@@ -169,7 +169,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
             @if (isSending()) {
               <div class="assistant-message assistant-message--pending" role="status">
                 <span class="assistant-message-avatar" aria-hidden="true">
-                  <img src="/chat_bot_logo.png" alt="" />
+                  <img src="/itms-logo.png" alt="" />
                 </span>
                 <div class="assistant-bubble">
                   <nz-spin nzSimple></nz-spin>
@@ -210,13 +210,17 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
             <button
               nz-button
               nzType="primary"
+              nzShape="circle"
               type="button"
               [nzLoading]="isSending()"
               [disabled]="!canSend()"
               aria-label="Gửi câu hỏi"
+              title="Gửi câu hỏi"
               (click)="send()"
             >
-              Gửi
+              @if (!isSending()) {
+                <span nz-icon nzType="send" aria-hidden="true"></span>
+              }
             </button>
           </div>
         </div>
@@ -235,6 +239,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
         padding: 0;
         border: 0;
         border-radius: 50%;
+        overflow: hidden;
         background: #fff;
         box-shadow: 0 8px 24px rgb(15 23 42 / 20%);
         cursor: pointer;
@@ -256,6 +261,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
       }
 
       .assistant-launcher img {
+        display: block;
         width: 100%;
         height: 100%;
         object-fit: contain;
@@ -496,7 +502,7 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
 
       .assistant-message--user .assistant-bubble {
         border-radius: 14px 7px 14px 14px;
-        background: #ef1748;
+        background: #cf123f;
         color: #fff;
       }
 
@@ -557,15 +563,23 @@ type AssistantRole = 'ADMIN' | 'MENTOR' | 'INTERN';
       }
 
       .assistant-input-shell textarea::placeholder {
-        color: #9ca3af;
+        color: #64748b;
       }
 
       .assistant-input-shell button {
-        min-width: 58px;
-        min-height: 34px;
-        border-radius: 13px;
+        display: inline-flex;
+        flex: 0 0 36px;
+        align-items: center;
+        justify-content: center;
+        width: 36px;
+        height: 36px;
+        padding: 0;
+        font-size: 17px;
+      }
+
+      .assistant-input-shell button:enabled {
         background: #ef1748;
-        font-size: 12px;
+        border-color: #ef1748;
       }
 
       .assistant-send-error {

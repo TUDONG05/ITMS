@@ -28,7 +28,9 @@
       #criteriaTable
       class="responsive-card-table"
       [nzData]="criteria()"
-      [nzShowPagination]="false"
+      [nzShowPagination]="true"
+      [nzPageSize]="10"
+      [nzHideOnSinglePage]="false"
       nzSize="middle"
       [nzNoResult]="noCriteria"
     >

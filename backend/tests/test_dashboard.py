@@ -99,7 +99,7 @@ def test_admin_receives_empty_dashboard_when_no_data_exists() -> None:
         assert response.status_code == 200
         assert response.json()["role"] == "ADMIN"
         assert isinstance(response.json()["recent_items"], list)
-        metric_keys = {metric["key"] for metric in response.json()["metrics"]}
+        metrics = {metric["key"]: metric["value"] for metric in response.json()["metrics"]}
         assert {
             "active_interns",
             "active_mentors",
@@ -108,7 +108,13 @@ def test_admin_receives_empty_dashboard_when_no_data_exists() -> None:
             "total_tasks",
             "published_evaluations",
             "total_roadmaps",
-        } <= metric_keys
+            "total_documents",
+        } <= metrics.keys()
+        documents_response = TestClient(app).get(
+            "/api/v1/documents", headers={"X-User-Id": str(admin.id)}
+        )
+        assert documents_response.status_code == 200
+        assert metrics["total_documents"] == documents_response.json()["total"]
         filtered_response = TestClient(app).get(
             "/api/v1/dashboard",
             headers={"X-User-Id": str(admin.id)},
@@ -128,7 +134,7 @@ def test_admin_receives_empty_dashboard_when_no_data_exists() -> None:
         session.close()
 
 
-def test_dashboard_scopes_tasks_to_the_authenticated_mentor_and_intern() -> None:
+def test_dashboard_scopes_tasks_and_pending_gradings_to_the_authenticated_user() -> None:
     session = get_session_factory()()
     suffix = uuid.uuid4().hex
     users = [
@@ -186,8 +192,33 @@ def test_dashboard_scopes_tasks_to_the_authenticated_mentor_and_intern() -> None
     member_two = InternshipMember(
         internship_id=internship.id, intern_id=intern_two.id, mentor_id=mentor_two.id
     )
-    session.add_all([member_one, member_two])
+    roadmap = Roadmap(name=f"Dashboard quiz roadmap {suffix}")
+    session.add_all([member_one, member_two, roadmap])
     session.flush()
+    phase = Phase(roadmap_id=roadmap.id, name="Phase", order_no=1)
+    session.add(phase)
+    session.flush()
+    quiz = Quiz(phase_id=phase.id, title="Quiz", duration_minutes=30, pass_score=60)
+    session.add(quiz)
+    session.flush()
+    submitted_at = datetime.now(UTC)
+    session.add_all(
+        [
+            QuizAttempt(
+                quiz_id=quiz.id,
+                internship_member_id=member_id,
+                attempt_no=attempt_no,
+                grading_status=status,
+                submitted_at=submitted,
+            )
+            for member_id, attempt_no, status, submitted in [
+                (member_one.id, 1, "PENDING_GRADING", submitted_at),
+                (member_one.id, 2, "PENDING_GRADING", None),
+                (member_one.id, 3, "GRADED", submitted_at),
+                (member_two.id, 1, "PENDING_GRADING", submitted_at),
+            ]
+        ]
+    )
     session.add_all(
         [
             Task(
@@ -219,6 +250,11 @@ def test_dashboard_scopes_tasks_to_the_authenticated_mentor_and_intern() -> None
         assert filtered_response.status_code == 403
         assert mentor_response.json()["recent_items"][0]["title"] == "Mentor one task"
         assert intern_response.json()["recent_items"][0]["title"] == "Mentor one task"
+        mentor_metrics = {item["key"]: item["value"] for item in mentor_response.json()["metrics"]}
+        assert mentor_metrics["pending_quiz_gradings"] == 1
+        assert all(
+            item["key"] != "pending_quiz_gradings" for item in intern_response.json()["metrics"]
+        )
     finally:
         session.query(Task).filter(
             Task.assignees.any(
@@ -228,6 +264,7 @@ def test_dashboard_scopes_tasks_to_the_authenticated_mentor_and_intern() -> None
         session.query(InternshipMember).filter(
             InternshipMember.id.in_([member_one.id, member_two.id])
         ).delete(synchronize_session=False)
+        session.delete(roadmap)
         session.delete(internship)
         for user in users:
             session.delete(user)

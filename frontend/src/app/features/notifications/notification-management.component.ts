@@ -78,151 +78,98 @@ import { Notification, NotificationService } from '../../core/api/notification.s
           ></nz-alert>
         }
 
-        <nz-spin [nzSpinning]="isLoading()">
-          @if (notifications().length === 0 && !isLoading()) {
-            <nz-empty nzNotFoundContent="Chưa có thông báo nào"></nz-empty>
-          } @else {
-            <!-- Desktop Table View: Fits 100% in viewport without horizontal scroll -->
-            <div class="admin-desktop-view">
-              <nz-table
-                #adminTable
-                [nzData]="notifications()"
-                [nzBordered]="true"
-                nzSize="middle"
-                [nzShowPagination]="notifications().length > 10"
-                style="table-layout: fixed; width: 100%;"
-              >
-                <thead>
-                  <tr>
-                    <th nzWidth="32%" nzAlign="left">Tiêu đề</th>
-                    <th nzWidth="18%" nzAlign="left">Đối tượng</th>
-                    <th nzWidth="10%" nzAlign="center">Lượt đọc</th>
-                    <th nzWidth="15%" nzAlign="center">Ngày gửi</th>
-                    <th nzWidth="12%" nzAlign="center">Người tạo</th>
-                    <th nzWidth="13%" nzAlign="center">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (n of adminTable.data; track n.id) {
-                    <tr class="notif-row" (click)="viewDetail(n)" style="cursor:pointer;">
-                      <td>
-                        <b class="notif-title-cell">{{ n.title }}</b>
-                        <div class="notif-content-preview">
-                          {{ n.content | slice: 0 : 80 }}{{ n.content.length > 80 ? '...' : '' }}
-                        </div>
-                      </td>
-                      <td>
-                        <nz-tag
-                          [nzColor]="targetColor(n)"
-                          [nzTooltipTitle]="targetTooltip(n) || targetLabel(n)"
-                          nz-tooltip
-                          class="target-tag"
-                        >
-                          {{ targetLabel(n) }}
-                        </nz-tag>
-                      </td>
-                      <td nzAlign="center">
-                        <span nz-icon nzType="eye"></span> {{ n.read_count ?? 0 }}
-                      </td>
-                      <td nzAlign="center">{{ n.created_at | date: 'dd/MM/yyyy HH:mm' }}</td>
-                      <td>{{ n.creator_name ?? '-' }}</td>
-                      <td nzAlign="center" class="action-cell">
-                        <button
-                          nz-button
-                          nzType="text"
-                          (click)="openEditModal(n, $event)"
-                          nz-tooltip
-                          nzTooltipTitle="Chỉnh sửa"
-                          style="color: #1890ff; padding: 0 4px;"
-                        >
-                          <span nz-icon nzType="edit"></span>
-                          <span style="margin-left: 2px;">Sửa</span>
-                        </button>
-                        <button
-                          nz-button
-                          nzType="text"
-                          nzDanger
-                          nz-popconfirm
-                          nzPopconfirmTitle="Xóa thông báo này?"
-                          nzPopconfirmPlacement="left"
-                          (nzOnConfirm)="deleteNotification(n.id)"
-                          (click)="$event.stopPropagation()"
-                          nz-tooltip
-                          nzTooltipTitle="Xóa"
-                          style="padding: 0 4px;"
-                        >
-                          <span nz-icon nzType="delete"></span>
-                          <span style="margin-left: 2px;">Xóa</span>
-                        </button>
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </nz-table>
-            </div>
-
-            <!-- Mobile Card View: Clean vertical cards for small screens <= 768px -->
-            <div class="admin-mobile-view">
-              @for (n of notifications(); track n.id) {
-                <nz-card
-                  class="notif-card"
-                  (click)="viewDetail(n)"
-                  style="cursor:pointer; margin-bottom:12px;"
-                  [nzBordered]="true"
-                >
-                  <div class="notif-card__header">
-                    <div class="notif-card__title-row">
-                      <b class="notif-card__title">{{ n.title }}</b>
-                      <nz-tag
-                        [nzColor]="targetColor(n)"
-                        [nzTooltipTitle]="targetTooltip(n) || targetLabel(n)"
-                        nz-tooltip
-                        class="notif-card__tag"
-                      >
-                        {{ targetLabel(n) }}
-                      </nz-tag>
-                    </div>
-                    <div class="notif-card__meta">
-                      <span nz-icon nzType="clock-circle"></span>
-                      {{ n.created_at | date: 'dd/MM/yyyy HH:mm' }}
-                      @if (n.creator_name) {
-                        &nbsp;&bull;&nbsp;{{ n.creator_name }}
-                      }
-                      &nbsp;&bull;&nbsp;<span nz-icon nzType="eye"></span>
-                      {{ n.read_count ?? 0 }} lượt đọc
-                    </div>
-                  </div>
-                  <div class="notif-card__preview">
-                    {{ n.content | slice: 0 : 100 }}{{ n.content.length > 100 ? '...' : '' }}
-                  </div>
-                  <div class="notif-card__footer-actions">
+        <nz-card [nzBordered]="false" class="notification-table-card">
+          <nz-table
+            #adminTable
+            class="responsive-card-table"
+            [nzData]="notifications()"
+            [nzLoading]="isLoading()"
+            [nzNoResult]="noNotifications"
+            nzSize="middle"
+            [nzPageSize]="10"
+            [nzHideOnSinglePage]="false"
+          >
+            <thead>
+              <tr>
+                <th nzWidth="32%" nzAlign="left">Tiêu đề</th>
+                <th nzWidth="18%" nzAlign="left">Đối tượng</th>
+                <th nzWidth="10%" nzAlign="center">Lượt đọc</th>
+                <th nzWidth="15%" nzAlign="center">Ngày gửi</th>
+                <th nzWidth="12%">Người tạo</th>
+                <th nzWidth="13%" nzAlign="center">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (n of adminTable.data; track n.id) {
+                <tr class="notif-row" (click)="viewDetail(n)">
+                  <td data-label="Tiêu đề">
                     <button
                       nz-button
-                      nzType="text"
-                      (click)="openEditModal(n, $event)"
-                      style="color: #1890ff; padding: 0 8px;"
+                      nzType="link"
+                      type="button"
+                      class="notif-title-cell"
+                      (click)="$event.stopPropagation(); viewDetail(n)"
                     >
-                      <span nz-icon nzType="edit"></span> Sửa
+                      {{ n.title }}
+                    </button>
+                    <div class="notif-content-preview">
+                      {{ n.content | slice: 0 : 80 }}{{ n.content.length > 80 ? '...' : '' }}
+                    </div>
+                  </td>
+                  <td data-label="Đối tượng">
+                    <nz-tag
+                      [nzColor]="targetColor(n)"
+                      [nzTooltipTitle]="targetTooltip(n) || targetLabel(n)"
+                      nz-tooltip
+                      class="target-tag"
+                    >
+                      {{ targetLabel(n) }}
+                    </nz-tag>
+                  </td>
+                  <td nzAlign="center" data-label="Lượt đọc">
+                    <span nz-icon nzType="eye"></span> {{ n.read_count ?? 0 }}
+                  </td>
+                  <td nzAlign="center" data-label="Ngày gửi">
+                    {{ n.created_at | date: 'dd/MM/yyyy HH:mm' }}
+                  </td>
+                  <td data-label="Người tạo">{{ n.creator_name ?? '-' }}</td>
+                  <td nzAlign="center" data-label="Thao tác">
+                    <button
+                      nz-button
+                      nzType="link"
+                      nzSize="small"
+                      (click)="openEditModal(n, $event)"
+                      nz-tooltip
+                      nzTooltipTitle="Chỉnh sửa"
+                    >
+                      <span nz-icon nzType="edit"></span>
+                      Sửa
                     </button>
                     <button
                       nz-button
-                      nzType="text"
+                      nzType="link"
+                      nzSize="small"
                       nzDanger
                       nz-popconfirm
                       nzPopconfirmTitle="Xóa thông báo này?"
-                      nzPopconfirmPlacement="top"
+                      nzPopconfirmPlacement="left"
                       (nzOnConfirm)="deleteNotification(n.id)"
                       (click)="$event.stopPropagation()"
-                      style="padding: 0 8px;"
+                      nz-tooltip
+                      nzTooltipTitle="Xóa"
                     >
-                      <span nz-icon nzType="delete"></span> Xóa
+                      <span nz-icon nzType="delete"></span>
+                      Xóa
                     </button>
-                  </div>
-                </nz-card>
+                  </td>
+                </tr>
               }
-            </div>
-          }
-        </nz-spin>
+            </tbody>
+          </nz-table>
+          <ng-template #noNotifications>
+            <nz-empty nzNotFoundContent="Chưa có thông báo nào"></nz-empty>
+          </ng-template>
+        </nz-card>
 
         <!-- Create / Edit Modal -->
         <nz-modal
@@ -470,9 +417,17 @@ import { Notification, NotificationService } from '../../core/api/notification.s
           gap: 8px;
         }
       }
-      .notif-title-cell {
+      .notification-table-card {
+        border-radius: 8px;
+      }
+      .notif-title-cell.ant-btn {
         display: block;
-        word-break: break-word;
+        height: auto;
+        padding: 0;
+        font-weight: 600;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
       }
       .notif-content-preview {
         font-size: 12px;
@@ -490,29 +445,11 @@ import { Notification, NotificationService } from '../../core/api/notification.s
         display: inline-block;
         box-sizing: border-box;
       }
+      .notif-row {
+        cursor: pointer;
+      }
       .notif-row td {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .action-cell {
-        white-space: nowrap;
-      }
-
-      /* View switcher: Desktop Table vs Mobile Cards */
-      .admin-desktop-view {
-        display: block;
-        width: 100%;
-      }
-      .admin-mobile-view {
-        display: none;
-      }
-      .notif-card__footer-actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: 8px;
-        margin-top: 10px;
-        padding-top: 8px;
-        border-top: 1px dashed #f0f0f0;
+        overflow-wrap: anywhere;
       }
 
       .notif-card--unread {
@@ -602,14 +539,6 @@ import { Notification, NotificationService } from '../../core/api/notification.s
 
       /* Responsive breakpoints */
       @media (max-width: 768px) {
-        .admin-desktop-view {
-          display: none !important;
-        }
-        .admin-mobile-view {
-          display: flex !important;
-          flex-direction: column;
-          gap: 12px;
-        }
         .notif-page {
           padding: 16px;
         }
