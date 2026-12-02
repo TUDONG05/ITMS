@@ -250,9 +250,7 @@ def test_dashboard_scopes_tasks_and_pending_gradings_to_the_authenticated_user()
         assert filtered_response.status_code == 403
         assert mentor_response.json()["recent_items"][0]["title"] == "Mentor one task"
         assert intern_response.json()["recent_items"][0]["title"] == "Mentor one task"
-        mentor_metrics = {
-            item["key"]: item["value"] for item in mentor_response.json()["metrics"]
-        }
+        mentor_metrics = {item["key"]: item["value"] for item in mentor_response.json()["metrics"]}
         assert mentor_metrics["pending_quiz_gradings"] == 1
         assert all(
             item["key"] != "pending_quiz_gradings" for item in intern_response.json()["metrics"]
