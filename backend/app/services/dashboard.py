@@ -179,8 +179,10 @@ class DashboardService:
         active_members = members.filter(
             InternshipMember.effective_status.in_(ACTIVE_MEMBER_STATUSES)
         )
-        tasks = DashboardService._tasks(db, member_ids)
-        status_column = task_status_for_members(member_ids)
+        # Tasks of closed internships stay in the task history, not in the live overview.
+        active_member_ids = active_members.with_entities(InternshipMember.id)
+        tasks = DashboardService._tasks(db, active_member_ids)
+        status_column = task_status_for_members(active_member_ids)
         completed_quizzes = DashboardService._current_roadmap_rows(
             db.query(QuizAttempt).join(Quiz, Quiz.id == QuizAttempt.quiz_id),
             Quiz.phase_id,

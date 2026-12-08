@@ -8,7 +8,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.enums import UserRole
-from app.models.internship import Internship, InternshipMember
+from app.models.internship import ACTIVE_MEMBER_STATUSES, Internship, InternshipMember
 from app.models.task import Task, TaskAssignee, TaskComment, TaskSubmission
 from app.models.user import User
 from app.schemas.task import (
@@ -81,6 +81,11 @@ class TaskService:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Task is not assigned to you"
         )
+
+    @staticmethod
+    def _assert_membership_open(member: InternshipMember, detail: str) -> None:
+        if member.effective_status not in ACTIVE_MEMBER_STATUSES:
+            raise HTTPException(status_code=400, detail=detail)
 
     @staticmethod
     def _task_members(db: Session, task: Task) -> list[InternshipMember]:
@@ -424,6 +429,9 @@ class TaskService:
             raise HTTPException(
                 status_code=400, detail="Task is already closed and cannot receive submissions"
             )
+        cls._assert_membership_open(
+            member, "Internship has ended and the task can no longer receive submissions"
+        )
         content = (data.content or "").strip()
         link = (data.link or "").strip()
         file_url = (data.file_url or "").strip()
@@ -478,6 +486,9 @@ class TaskService:
                 status_code=400,
                 detail="Task is already closed and its submission cannot be deleted",
             )
+        cls._assert_membership_open(
+            member, "Internship has ended and its submission can no longer be deleted"
+        )
         member_id = member.id if task.assignment_mode == "INDIVIDUAL" else None
         submission = (
             db.query(TaskSubmission)
