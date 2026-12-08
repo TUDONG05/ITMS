@@ -1,6 +1,7 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.db.session import get_session_factory
@@ -268,6 +269,97 @@ def test_dashboard_scopes_tasks_and_pending_gradings_to_the_authenticated_user()
         session.delete(internship)
         for user in users:
             session.delete(user)
+        session.commit()
+        session.close()
+
+
+@pytest.mark.parametrize(
+    "closing_change",
+    [
+        {"status": "COMPLETED"},
+        {"status": "STOPPED"},
+        {"end_date": date.today() - timedelta(days=2)},
+    ],
+    ids=["completed", "stopped", "ended-by-date"],
+)
+def test_intern_dashboard_task_metrics_drop_tasks_of_closed_membership(closing_change) -> None:
+    session = get_session_factory()()
+    suffix = uuid.uuid4().hex
+    admin = User(
+        email=f"closed-admin-{suffix}@example.com",
+        password_hash="hash",
+        full_name="Closed Admin",
+        role=UserRole.ADMIN,
+        status=UserStatus.ACTIVE,
+    )
+    intern = User(
+        email=f"closed-intern-{suffix}@example.com",
+        password_hash="hash",
+        full_name="Closed Intern",
+        role=UserRole.INTERN,
+        status=UserStatus.ACTIVE,
+    )
+    session.add_all([admin, intern])
+    session.flush()
+    internship = Internship(
+        name=f"Closing cohort {suffix}",
+        start_date=date(2025, 7, 1),
+        end_date=date(2099, 12, 31),
+        status="ONGOING",
+        created_by=admin.id,
+    )
+    session.add(internship)
+    session.flush()
+    member = InternshipMember(internship_id=internship.id, intern_id=intern.id, status="ACTIVE")
+    session.add(member)
+    session.flush()
+    session.add_all(
+        [
+            Task(
+                assignees=[TaskAssignee(internship_member_id=member.id)],
+                created_by=admin.id,
+                title=title,
+                status="TODO",
+            )
+            for title in ("First task", "Second task")
+        ]
+    )
+    session.commit()
+
+    def intern_dashboard() -> dict:
+        response = TestClient(app).get("/api/v1/dashboard", headers={"X-User-Id": str(intern.id)})
+        assert response.status_code == 200
+        body = response.json()
+        body["metrics_by_key"] = {item["key"]: item["value"] for item in body["metrics"]}
+        return body
+
+    try:
+        before = intern_dashboard()["metrics_by_key"]
+        assert before["active_memberships"] == 1
+        assert before["assigned_tasks"] == 2
+        assert before["unsubmitted_tasks"] == 2
+
+        for field, value in closing_change.items():
+            setattr(member, field, value)
+        session.commit()
+
+        after = intern_dashboard()
+        assert after["metrics_by_key"]["active_memberships"] == 0
+        assert after["metrics_by_key"]["assigned_tasks"] == 0
+        assert after["metrics_by_key"]["unsubmitted_tasks"] == 0
+        assert after["metrics_by_key"]["tasks_needing_action"] == 0
+        assert after["task_breakdown"]["todo"] == 0
+        assert after["recent_items"] == []
+    finally:
+        session.query(Task).filter(
+            Task.assignees.any(TaskAssignee.internship_member_id == member.id)
+        ).delete(synchronize_session=False)
+        session.query(InternshipMember).filter(InternshipMember.id == member.id).delete(
+            synchronize_session=False
+        )
+        session.delete(internship)
+        session.delete(intern)
+        session.delete(admin)
         session.commit()
         session.close()
 
