@@ -38,9 +38,9 @@ def test_all_entities_registered():
         "tin_nhan_ai",
         "phien_dang_nhap",
         "don_dang_ky_thuc_tap",
-        "document_library",
-        "learning_content_documents",
-        "internship_roadmaps",
+        "tai_lieu",
+        "tai_lieu_noi_dung_dao_tao",
+        "lo_trinh_thuc_tap",
     }
     actual_tables = set(Base.metadata.tables.keys())
     assert len(actual_tables) == len(expected_tables)

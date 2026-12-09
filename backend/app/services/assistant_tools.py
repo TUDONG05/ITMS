@@ -178,7 +178,7 @@ class AssistantToolService:
                     "intern_id": str(intern.id),
                     "full_name": intern.full_name,
                     "internship": internship.name,
-                    "member_status": member.status,
+                    "member_status": member.effective_status,
                 }
                 for intern, member, internship in rows
             ],
@@ -279,7 +279,7 @@ class AssistantToolService:
                     "mentor_id": str(mentor.id) if mentor is not None else None,
                     "mentor_name": mentor.full_name if mentor is not None else None,
                     "internship": internship.name,
-                    "member_status": member.status,
+                    "member_status": member.effective_status,
                 }
             )
             if len(assignments) >= limit:

@@ -55,13 +55,8 @@ import {
   template: `
     <div class="request-page feature-page-layout">
       <!-- Header -->
-      <div class="page-header feature-page-header">
-        <div class="header-titles">
-          <h1 class="feature-page-title">Duyệt đơn đăng ký thực tập</h1>
-          <p class="feature-page-subtitle">
-            Xét duyệt và tiếp nhận đơn đăng ký tham gia các đợt thực tập của thực tập sinh.
-          </p>
-        </div>
+      <div class="feature-page-header">
+        <h1 class="feature-page-title">Duyệt đơn đăng ký thực tập</h1>
       </div>
 
       <!-- Main Container -->
@@ -70,8 +65,10 @@ import {
         <div class="table-toolbar">
           <div class="toolbar-left">
             <div class="search-box">
+              <label for="application-search">Thực tập sinh</label>
               <input
-                type="text"
+                id="application-search"
+                type="search"
                 nz-input
                 placeholder="Tìm theo tên hoặc email thực tập sinh..."
                 [ngModel]="appSearchQuery()"
@@ -80,16 +77,17 @@ import {
             </div>
 
             <div class="filter-box">
-              <span class="filter-label">Trạng thái:</span>
+              <label for="application-status">Trạng thái</label>
               <nz-select
+                nzId="application-status"
                 [ngModel]="appStatusFilter()"
                 (ngModelChange)="appStatusFilter.set($event)"
                 class="filter-select"
               >
                 <nz-option nzValue="" nzLabel="Tất cả trạng thái"></nz-option>
-                <nz-option nzValue="PENDING" nzLabel="Chờ duyệt (PENDING)"></nz-option>
-                <nz-option nzValue="APPROVED" nzLabel="Đã duyệt (APPROVED)"></nz-option>
-                <nz-option nzValue="REJECTED" nzLabel="Từ chối (REJECTED)"></nz-option>
+                <nz-option nzValue="PENDING" nzLabel="Chờ duyệt"></nz-option>
+                <nz-option nzValue="APPROVED" nzLabel="Đã phê duyệt"></nz-option>
+                <nz-option nzValue="REJECTED" nzLabel="Bị từ chối"></nz-option>
               </nz-select>
             </div>
 
@@ -118,9 +116,7 @@ import {
               (nzOnConfirm)="approveAllApps()"
               [nzLoading]="isBatchSubmitting()"
             >
-              <span nz-icon nzType="check-all"></span> Duyệt tất cả ({{
-                pendingApplicationsCount()
-              }})
+              <span nz-icon nzType="check"></span> Duyệt tất cả ({{ pendingApplicationsCount() }})
             </button>
           </div>
         </div>
@@ -169,6 +165,7 @@ import {
             [nzShowPagination]="true"
             [nzPageSize]="10"
             [nzScroll]="{ x: '1000px' }"
+            nzSize="middle"
           >
             <thead>
               <tr>
@@ -226,7 +223,7 @@ import {
                       <div class="action-buttons-inline">
                         <button
                           nz-button
-                          nzType="primary"
+                          nzType="link"
                           nzSize="small"
                           nz-popconfirm
                           [nzPopconfirmTitle]="
@@ -238,6 +235,7 @@ import {
                         </button>
                         <button
                           nz-button
+                          nzType="link"
                           nzDanger
                           nzSize="small"
                           (click)="openSingleRejectModal(app)"
@@ -360,47 +358,23 @@ import {
   `,
   styles: [
     `
-      .request-page {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-      .page-header {
-        background: #fff;
-        padding: 18px 24px;
-        border-radius: 12px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-      }
-      .feature-page-title {
-        margin: 0 0 6px;
-        font-size: 20px;
-        font-weight: 700;
-        color: #0f172a;
-      }
-      .feature-page-subtitle {
-        color: #64748b;
-        font-size: 13px;
-        margin: 0;
-      }
       .main-card {
-        border-radius: 12px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+        border-radius: 8px;
       }
 
       /* Toolbar */
       .table-toolbar {
         display: flex;
         justify-content: space-between;
-        align-items: center;
+        align-items: flex-end;
         flex-wrap: wrap;
-        gap: 12px;
-        margin-bottom: 16px;
-        padding: 4px 0;
+        gap: 16px;
+        margin-bottom: 20px;
       }
       .toolbar-left {
         display: flex;
-        align-items: center;
-        gap: 12px;
+        align-items: flex-end;
+        gap: 16px;
         flex-wrap: wrap;
         flex: 1;
       }
@@ -410,22 +384,20 @@ import {
         gap: 8px;
       }
       .search-box {
-        width: 300px;
-        max-width: 100%;
+        flex: 1 1 240px;
+        min-width: 0;
       }
       .filter-box {
-        display: flex;
-        align-items: center;
-        gap: 8px;
+        flex: 0 1 240px;
+        min-width: 180px;
       }
-      .filter-label {
-        font-size: 13px;
-        font-weight: 500;
-        color: #475569;
-        white-space: nowrap;
+      .table-toolbar label {
+        display: block;
+        margin-bottom: 6px;
+        color: #434343;
       }
       .filter-select {
-        width: 180px;
+        width: 100%;
       }
 
       /* Batch Action Bar */
@@ -498,13 +470,9 @@ import {
           width: 100%;
         }
         .search-box,
-        .filter-box,
-        .filter-select {
-          width: 100% !important;
-        }
         .filter-box {
-          flex-direction: column;
-          align-items: stretch;
+          flex: 0 1 auto;
+          min-width: 0;
         }
         .toolbar-right {
           width: 100%;
@@ -595,12 +563,6 @@ import {
       }
 
       @media (max-width: 390px) {
-        .page-header {
-          padding: 12px 14px;
-        }
-        .feature-page-title {
-          font-size: 18px;
-        }
         .main-card ::ng-deep .ant-card-body {
           padding: 12px 8px !important;
         }

@@ -102,7 +102,7 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
               <nz-option nzValue="DRAFT" nzLabel="Bản nháp"></nz-option>
               <nz-option nzValue="OPEN" nzLabel="Đang mở"></nz-option>
               <nz-option nzValue="ONGOING" nzLabel="Đang diễn ra"></nz-option>
-              <nz-option nzValue="COMPLETED" nzLabel="Đã hoàn thành"></nz-option>
+              <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
               <nz-option nzValue="CANCELLED" nzLabel="Đã hủy"></nz-option>
             </nz-select>
           </div>
@@ -115,7 +115,6 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
           [nzLoading]="isLoading()"
           [nzShowPagination]="true"
           [nzPageSize]="10"
-          [nzScroll]="{ x: '900px' }"
           class="responsive-table internship-table"
         >
           <thead>
@@ -378,7 +377,7 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
                   <nz-option nzValue="DRAFT" nzLabel="Bản nháp (DRAFT)"></nz-option>
                   <nz-option nzValue="OPEN" nzLabel="Đang mở (OPEN)"></nz-option>
                   <nz-option nzValue="ONGOING" nzLabel="Đang diễn ra (ONGOING)"></nz-option>
-                  <nz-option nzValue="COMPLETED" nzLabel="Đã hoàn thành (COMPLETED)"></nz-option>
+                  <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
                   <nz-option nzValue="CANCELLED" nzLabel="Đã hủy (CANCELLED)"></nz-option>
                 </nz-select>
               </nz-form-control>
@@ -467,7 +466,7 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
                   <nz-option nzValue="ACTIVE" nzLabel="Đang thực tập"></nz-option>
                   <nz-option nzValue="EXTENDED" nzLabel="Gia hạn"></nz-option>
                   <nz-option nzValue="STOPPED" nzLabel="Tạm dừng"></nz-option>
-                  <nz-option nzValue="COMPLETED" nzLabel="Hoàn thành"></nz-option>
+                  <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
                 </nz-select>
               </nz-form-control>
             </nz-form-item>
@@ -626,6 +625,7 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
 
       .table-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         justify-content: center;
 
@@ -633,6 +633,14 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
           border-color: #1890ff;
           color: #1890ff;
           font-weight: 600;
+        }
+      }
+
+      @media (768px < width <= 1024px) {
+        .internship-table th,
+        .internship-table td {
+          padding-inline: 8px;
+          overflow-wrap: anywhere;
         }
       }
 
@@ -1108,7 +1116,7 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
 
           .btn-manage-intern,
           .btn-edit-batch {
-            flex: 1 1 0 !important;
+            flex: 1 0 auto !important;
             min-width: 0 !important;
             width: auto !important;
             min-height: 38px !important;
@@ -1510,7 +1518,7 @@ export class InternshipManagementComponent implements OnInit {
         name: formVal.name ?? undefined,
         start_date: formVal.start_date ?? undefined,
         end_date: formVal.end_date ?? undefined,
-        status: formVal.status ?? undefined,
+        status: formVal.status !== editing.status ? (formVal.status ?? undefined) : undefined,
         roadmap_ids: [...new Set(formVal.roadmap_ids ?? [])],
         description: formVal.description,
       };
@@ -1606,7 +1614,7 @@ export class InternshipManagementComponent implements OnInit {
     }
 
     const payload: UpdateMemberPayload = {
-      status: formVal.status ?? undefined,
+      status: formVal.status !== member.status ? (formVal.status ?? undefined) : undefined,
       start_date: formVal.start_date || undefined,
       end_date: formVal.end_date || undefined,
       mentor_id: formVal.mentor_id || null,
@@ -1699,7 +1707,7 @@ export class InternshipManagementComponent implements OnInit {
       case 'ONGOING':
         return 'Đang diễn ra';
       case 'COMPLETED':
-        return 'Đã hoàn thành';
+        return 'Đã kết thúc';
       case 'CANCELLED':
         return 'Đã hủy';
       default:
@@ -1731,7 +1739,7 @@ export class InternshipManagementComponent implements OnInit {
       case 'STOPPED':
         return 'Tạm dừng';
       case 'COMPLETED':
-        return 'Hoàn thành';
+        return 'Đã kết thúc';
       default:
         return status;
     }

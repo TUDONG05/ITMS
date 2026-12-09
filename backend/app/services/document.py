@@ -63,7 +63,7 @@ class DocumentService:
             db.scalar(
                 select(func.count())
                 .select_from(content_documents)
-                .where(content_documents.c.document_id == document.id)
+                .where(content_documents.c.tai_lieu_id == document.id)
             )
             or 0
         )
@@ -98,9 +98,9 @@ class DocumentService:
         counts = (
             dict(
                 db.execute(
-                    select(content_documents.c.document_id, func.count())
-                    .where(content_documents.c.document_id.in_(ids))
-                    .group_by(content_documents.c.document_id)
+                    select(content_documents.c.tai_lieu_id, func.count())
+                    .where(content_documents.c.tai_lieu_id.in_(ids))
+                    .group_by(content_documents.c.tai_lieu_id)
                 ).all()
             )
             if ids
@@ -134,7 +134,7 @@ class DocumentService:
         except IntegrityError as exc:
             if (
                 getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-                == "document_library_url_key"
+                == "tai_lieu_url_key"
             ):
                 raise HTTPException(409, "URL này đã có trong thư viện tài liệu.") from exc
             raise
@@ -176,8 +176,8 @@ class DocumentService:
             linked = list(
                 db.scalars(
                     select(LearningContent)
-                    .join(content_documents, content_documents.c.content_id == LearningContent.id)
-                    .where(content_documents.c.document_id == document_id)
+                    .join(content_documents, content_documents.c.noi_dung_id == LearningContent.id)
+                    .where(content_documents.c.tai_lieu_id == document_id)
                     .execution_options(populate_existing=True)
                 )
             )
@@ -200,7 +200,7 @@ class DocumentService:
             db.rollback()
             if (
                 getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
-                == "document_library_url_key"
+                == "tai_lieu_url_key"
             ):
                 raise HTTPException(409, "URL này đã có trong thư viện tài liệu.") from exc
             raise
@@ -212,8 +212,8 @@ class DocumentService:
         DocumentService.mutation_lock(db)
         document = DocumentService.get(db, document_id, lock=True)
         used = db.scalar(
-            select(content_documents.c.content_id)
-            .where(content_documents.c.document_id == document_id)
+            select(content_documents.c.noi_dung_id)
+            .where(content_documents.c.tai_lieu_id == document_id)
             .limit(1)
         )
         if used is not None:
@@ -236,8 +236,8 @@ class DocumentService:
             previous = list(
                 db.scalars(
                     select(Document)
-                    .join(content_documents, content_documents.c.document_id == Document.id)
-                    .where(content_documents.c.content_id == content.id)
+                    .join(content_documents, content_documents.c.tai_lieu_id == Document.id)
+                    .where(content_documents.c.noi_dung_id == content.id)
                     .order_by(Document.created_at, Document.id)
                     .execution_options(populate_existing=True)
                 )

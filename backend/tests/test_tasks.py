@@ -67,7 +67,7 @@ def task_test_data() -> Generator[dict]:
     internship = Internship(
         name=f"TBatch {suffix}",
         start_date=date(2026, 6, 1),
-        end_date=date(2026, 8, 31),
+        end_date=date(2099, 12, 31),
         status=InternshipStatus.ONGOING,
         created_by=admin.id,
     )
@@ -478,6 +478,47 @@ def test_intern_can_delete_own_open_submission(client, task_test_data):
     assert detail.status_code == 200
     assert detail.json()["submissions"] == []
     assert detail.json()["status"] == "TODO"
+
+
+def _close_membership(member_id, **changes) -> None:
+    with get_session_factory()() as session:
+        member = session.get(InternshipMember, member_id)
+        for field, value in changes.items():
+            setattr(member, field, value)
+        session.commit()
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"status": InternshipMemberStatus.COMPLETED},
+        {"status": InternshipMemberStatus.STOPPED},
+        {"end_date": date.today() - timedelta(days=2)},
+    ],
+    ids=["completed", "stopped", "ended-by-date"],
+)
+def test_intern_cannot_change_submission_after_membership_closed(client, task_test_data, changes):
+    mentor = task_test_data["mentor_a"]
+    intern = task_test_data["intern_a"]
+    member = task_test_data["member_a"]
+    headers = {"X-User-Id": str(intern.id)}
+    task = _create_task(client, mentor, member.id, title="Task closed membership")
+    submitted = client.post(
+        f"/api/v1/tasks/{task['id']}/submit", headers=headers, json={"content": "Bài nộp"}
+    )
+    assert submitted.status_code == 200
+
+    _close_membership(member.id, **changes)
+
+    resubmitted = client.post(
+        f"/api/v1/tasks/{task['id']}/submit", headers=headers, json={"content": "Nộp muộn"}
+    )
+    deleted = client.delete(f"/api/v1/tasks/{task['id']}/submission", headers=headers)
+    assert resubmitted.status_code == 400
+    assert deleted.status_code == 400
+    detail = client.get(f"/api/v1/tasks/{task['id']}", headers=headers)
+    assert detail.status_code == 200
+    assert [s["content"] for s in detail.json()["submissions"]] == ["Bài nộp"]
 
 
 def test_task_status_contract_rejects_removed_in_progress_status(client, task_test_data):

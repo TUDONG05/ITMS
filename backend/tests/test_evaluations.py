@@ -833,7 +833,11 @@ def test_final_comment_migration_preserves_other_types_and_verdict(client, ev, m
     assert session.get(Evaluation, uuid.UUID(weekly["id"])).comment == "Weekly comment"
 
 
-def test_intern_sees_fail_verdict_with_reason(client, ev):
+def test_intern_sees_fail_verdict_after_internship_ends(client, ev, monkeypatch):
+    monkeypatch.setattr("app.models.internship.internship_today", lambda: date(2027, 1, 1))
+    membership_url = f"/api/v1/internship-members/{ev['member_a'].id}"
+    intern_headers = _h(ev["intern_a"])
+    assert client.get(membership_url, headers=intern_headers).json()["status"] == "COMPLETED"
     final = _create(
         client,
         ev,
@@ -841,11 +845,13 @@ def test_intern_sees_fail_verdict_with_reason(client, ev):
         verdict="FAIL",
         verdict_reason="Chưa đạt yêu cầu về tiến độ",
     ).json()
-    client.post(f"{EVAL_URL}/{final['id']}/publish", headers=_h(ev["mentor1"]))
-    seen = client.get(f"{EVAL_URL}/{final['id']}", headers=_h(ev["intern_a"])).json()
+    published = client.post(f"{EVAL_URL}/{final['id']}/publish", headers=_h(ev["mentor1"]))
+    assert published.status_code == 200
+    seen = client.get(f"{EVAL_URL}/{final['id']}", headers=intern_headers).json()
     assert seen["verdict"] == "FAIL"
     assert seen["verdict_reason"] == "Chưa đạt yêu cầu về tiến độ"
     assert seen["evaluation_type"] == "FINAL"
+    assert client.get(membership_url, headers=intern_headers).json()["status"] == "COMPLETED"
 
 
 def test_only_one_final_per_intern(client, ev):

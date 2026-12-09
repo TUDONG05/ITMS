@@ -354,9 +354,12 @@ def test_position_migration_does_not_guess_or_rewrite_history(position_curricula
     db.commit()
     ids = member.id, member.roadmap_id, progress.id
     migration = import_module("migrations.versions.0019_position_roadmaps")
+    rename_migration = import_module("migrations.versions.0021_vietnamese_table_names")
     with Operations.context(MigrationContext.configure(db.connection())):
+        rename_migration.downgrade()
         migration.downgrade()
         migration.upgrade()
+        rename_migration.upgrade()
     db.commit()
     db.expire_all()
     preserved = db.get(InternshipMember, ids[0])

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.enums import InternshipMemberStatus, InternshipStatus, UserRole
 from app.models.internship import (
+    ACTIVE_MEMBER_STATUSES,
     Internship,
     InternshipApplication,
     InternshipMember,
@@ -258,7 +259,7 @@ class InternshipService:
             .order_by(Internship.created_at.desc())
         )
         if status_filter is not None:
-            query = query.where(Internship.status == status_filter)
+            query = query.where(Internship.effective_status == status_filter)
         if search:
             query = query.where(Internship.name.ilike(f"%{search.strip()}%"))
         query = query.offset(skip).limit(limit)
@@ -554,6 +555,12 @@ class InternshipService:
                     detail="Mentor không phụ trách thực tập sinh này",
                 )
 
+        if member.effective_status not in ACTIVE_MEMBER_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Chỉ có thể gửi đề xuất khi kỳ thực tập đang diễn ra.",
+            )
+
         prop_type = str(payload.type).upper()
         if prop_type == "TERMINATE":
             prop_type = "STOP"
@@ -761,7 +768,12 @@ class InternshipService:
         payload: InternshipRequestReview,
         reviewer_id: uuid.UUID,
     ) -> InternshipRequestRead:
-        stmt = select(InternshipRequest).where(InternshipRequest.id == request_id)
+        stmt = (
+            select(InternshipRequest)
+            .where(InternshipRequest.id == request_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         req = db.scalar(stmt)
         if not req:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
@@ -845,7 +857,7 @@ class InternshipService:
     def get_open_internships(db: Session) -> list[Internship]:
         stmt = (
             select(Internship)
-            .where(Internship.status == InternshipStatus.OPEN)
+            .where(Internship.effective_status == InternshipStatus.OPEN)
             .order_by(Internship.start_date.asc())
         )
         return list(db.scalars(stmt).all())
@@ -865,7 +877,7 @@ class InternshipService:
                 detail="Đợt thực tập không tồn tại.",
             )
 
-        if internship.status != InternshipStatus.OPEN:
+        if internship.effective_status != InternshipStatus.OPEN:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Chỉ có thể đăng ký các đợt thực tập đang mở (OPEN).",

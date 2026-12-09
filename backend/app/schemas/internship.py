@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import AliasChoices, ConfigDict, Field, model_validator
 
 from app.models.enums import (
     InternshipMemberStatus,
@@ -61,6 +61,9 @@ class ConfiguredRoadmapRead(BaseSchema):
 
 
 class InternshipRead(InternshipBase):
+    status: InternshipStatus = Field(
+        default=InternshipStatus.DRAFT, validation_alias=AliasChoices("effective_status", "status")
+    )
     roadmap_ids: list[uuid.UUID] = Field(default_factory=list)
     roadmaps: list[ConfiguredRoadmapRead] = Field(default_factory=list)
     id: uuid.UUID
@@ -124,6 +127,10 @@ class InternshipMemberCreate(BaseSchema):
 
 
 class InternshipMemberRead(InternshipMemberBase):
+    status: InternshipMemberStatus = Field(
+        default=InternshipMemberStatus.ACTIVE,
+        validation_alias=AliasChoices("effective_status", "status"),
+    )
     id: uuid.UUID
     created_at: datetime
     updated_at: datetime
@@ -135,6 +142,9 @@ class InternshipMemberDetailRead(InternshipMemberRead):
 
 
 class MembershipInternshipRead(InternshipBase):
+    status: InternshipStatus = Field(
+        default=InternshipStatus.DRAFT, validation_alias=AliasChoices("effective_status", "status")
+    )
     roadmap_ids: list[uuid.UUID] = Field(default_factory=list)
     roadmaps: list[ConfiguredRoadmapRead] = Field(default_factory=list)
     id: uuid.UUID
@@ -178,7 +188,7 @@ class InternshipRequestReview(BaseSchema):
 
 class InternshipProposalCreate(BaseSchema):
     member_id: uuid.UUID
-    type: str  # EXTEND | STOP | COMPLETE | TERMINATE
+    type: str  # EXTEND | STOP | TERMINATE
     reason: str = Field(..., min_length=1, max_length=1000)
     requested_end_date: date | None = None
 
@@ -187,12 +197,10 @@ class InternshipProposalCreate(BaseSchema):
         raw_type = str(self.type).strip().upper()
         if raw_type == "TERMINATE":
             self.type = RequestType.STOP
-        elif raw_type in ("EXTEND", "STOP", "COMPLETE"):
+        elif raw_type in ("EXTEND", "STOP"):
             self.type = RequestType(raw_type)
         else:
-            raise ValueError(
-                f"Invalid proposal type '{raw_type}'. Must be EXTEND, STOP, or COMPLETE."
-            )
+            raise ValueError("Chỉ có thể gửi đề xuất gia hạn hoặc dừng thực tập.")
 
         if self.type == RequestType.EXTEND and not self.requested_end_date:
             raise ValueError("Ngày kết thúc đề xuất là bắt buộc khi yêu cầu gia hạn (EXTEND).")

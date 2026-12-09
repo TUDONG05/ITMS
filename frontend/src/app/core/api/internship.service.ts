@@ -87,6 +87,12 @@ export interface InternshipRequest {
   review_note?: string | null;
   created_at: string;
   reviewed_at?: string | null;
+  intern_id?: string | null;
+  intern_name?: string | null;
+  intern_email?: string | null;
+  mentor_name?: string | null;
+  internship_id?: string | null;
+  internship_name?: string | null;
 }
 
 export interface InternshipApplication {
