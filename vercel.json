@@ -2,6 +2,12 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "npm --prefix frontend ci && npm --prefix frontend run build",
   "outputDirectory": "frontend/dist/frontend/browser",
+  "crons": [
+    {
+      "path": "/api/v1/cron/overdue-task-reminders",
+      "schedule": "0 1 * * *"
+    }
+  ],
   "functions": {
     "api/**/*.py": {
       "excludeFiles": "{**/.angular/**,**/.pytest_cache/**,docs/**,frontend/**,backend/tests/**}"
