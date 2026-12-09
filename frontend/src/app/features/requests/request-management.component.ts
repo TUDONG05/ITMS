@@ -29,11 +29,14 @@ import {
   InternshipService,
   internshipPositionLabel,
 } from '../../core/api/internship.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate, applicationExcelStatus } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-request-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -157,6 +160,12 @@ import {
         }
 
         <!-- Desktop Table Đơn đăng ký -->
+        <app-excel-export-button
+          fileName="don-dang-ky-thuc-tap"
+          sheetName="Đơn đăng ký thực tập"
+          [columns]="applicationExcelColumns"
+          [rows]="filteredApplications()"
+        />
         <div class="desktop-only">
           <nz-table
             #appsTable
@@ -591,6 +600,17 @@ import {
   ],
 })
 export class RequestManagementComponent implements OnInit {
+  protected readonly applicationExcelColumns: readonly ExcelColumn<InternshipApplication>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Email', value: (row) => row.intern_email },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Vị trí thực tập', value: (row) => this.positionLabel(row.position) },
+    { header: 'Lý do / Nguyện vọng', value: (row) => row.reason },
+    { header: 'Ngày nộp', value: (row) => excelDate(row.created_at) },
+    { header: 'Trạng thái', value: (row) => applicationExcelStatus[row.status] },
+    { header: 'Ghi chú duyệt', value: (row) => row.review_note },
+  ];
+
   protected readonly positionLabel = internshipPositionLabel;
   private readonly internshipService = inject(InternshipService);
   private readonly fb = inject(FormBuilder);

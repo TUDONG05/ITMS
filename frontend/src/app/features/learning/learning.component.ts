@@ -29,6 +29,7 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import {
   AttemptResult,
+  AttemptSummary,
   AttemptStarted,
   InternAttemptDetail,
   LearningContentDetail,
@@ -43,6 +44,8 @@ import {
   QuizQuestion,
   QuizResults,
 } from '../../core/api/learning.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate, quizResultLabel } from '../../core/export/excel-export';
 
 export type LearningView = 'roadmap' | 'documents' | 'quizzes';
 
@@ -96,6 +99,7 @@ function apiMessage(err: unknown, fallback: string): string {
   selector: 'app-learning',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     DatePipe,
     FormsModule,
     NzButtonModule,
@@ -119,6 +123,35 @@ function apiMessage(err: unknown, fallback: string): string {
   styleUrl: './learning.component.scss',
 })
 export class LearningComponent implements OnInit {
+  protected readonly learningContentExcelColumns: readonly ExcelColumn<ContentRow>[] = [
+    { header: 'Nội dung', value: (row) => row.title },
+    { header: 'Giai đoạn', value: (row) => row.phase_name },
+    { header: 'Loại', value: (row) => this.typeLabel(row.type) },
+    { header: 'Trạng thái', value: (row) => this.statusLabel(row.status) },
+  ];
+
+  protected readonly learningQuizExcelColumns: readonly ExcelColumn<QuizRow>[] = [
+    { header: 'Bài kiểm tra', value: (row) => row.title },
+    { header: 'Giai đoạn', value: (row) => row.phase_name },
+    { header: 'Thời gian (phút)', value: (row) => row.duration_minutes },
+    { header: 'Điểm đạt', value: (row) => row.pass_score },
+    { header: 'Lượt đã làm', value: (row) => row.attempts_used },
+    { header: 'Số lượt tối đa', value: (row) => row.max_attempts },
+    { header: 'Điểm cao nhất', value: (row) => row.best_score },
+  ];
+
+  protected readonly attemptExcelColumns: readonly ExcelColumn<AttemptSummary>[] = [
+    { header: 'Lượt', value: (row) => row.attempt_no },
+    { header: 'Bắt đầu', value: (row) => excelDate(row.started_at) },
+    { header: 'Nộp bài', value: (row) => excelDate(row.submitted_at) },
+    { header: 'Điểm', value: (row) => row.score },
+    {
+      header: 'Kết quả',
+      value: (row) =>
+        row.grading_status === 'PENDING_GRADING' ? 'Chờ chấm' : quizResultLabel(row.passed),
+    },
+  ];
+
   private readonly learningService = inject(LearningService);
   private readonly message = inject(NzMessageService);
   private readonly modal = inject(NzModalService);

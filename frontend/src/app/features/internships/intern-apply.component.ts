@@ -35,11 +35,14 @@ import {
   INTERNSHIP_POSITIONS,
   internshipPositionLabel,
 } from '../../core/api/internship.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate, applicationExcelStatus } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-intern-apply',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -142,6 +145,12 @@ import {
           <nz-tab nzTitle="Đơn đăng ký của tôi">
             <nz-spin [nzSpinning]="isLoadingMyApps()">
               <!-- Desktop Table View -->
+              <app-excel-export-button
+                fileName="don-dang-ky-cua-toi"
+                sheetName="Đơn đăng ký của tôi"
+                [columns]="myApplicationExcelColumns"
+                [rows]="myApplications()"
+              />
               <div class="desktop-only">
                 <nz-table
                   #appsTable
@@ -511,6 +520,15 @@ import {
   ],
 })
 export class InternApplyComponent implements OnInit {
+  protected readonly myApplicationExcelColumns: readonly ExcelColumn<InternshipApplication>[] = [
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Vị trí thực tập', value: (row) => this.positionLabel(row.position) },
+    { header: 'Lý do / Nguyện vọng', value: (row) => row.reason },
+    { header: 'Ngày nộp', value: (row) => excelDate(row.created_at) },
+    { header: 'Trạng thái', value: (row) => applicationExcelStatus[row.status] },
+    { header: 'Ghi chú duyệt', value: (row) => row.review_note },
+  ];
+
   protected positionOptions() {
     return this.availablePositions(this.selectedBatch());
   }

@@ -24,6 +24,12 @@
       ></nz-alert>
     }
 
+    <app-excel-export-button
+      fileName="tieu-chi-danh-gia"
+      sheetName="Tiêu chí đánh giá"
+      [columns]="criterionExcelColumns"
+      [rows]="criteria()"
+    />
     <nz-table
       #criteriaTable
       class="responsive-card-table"

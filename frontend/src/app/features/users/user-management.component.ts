@@ -1,5 +1,5 @@
 import { NzPaginationModule } from 'ng-zorro-antd/pagination';
-import { Subscription } from 'rxjs';
+import { Subscription, map } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -26,11 +26,14 @@ import {
   UserRole,
   UserStatus,
 } from '../../core/api/user-management.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, loadExportPages } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-user-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -100,6 +103,13 @@ import {
         </div>
         <nz-spin [nzSpinning]="loading()">
           <!-- 1. BẢNG DỮ LIỆU HIỂN THỊ TRÊN DESKTOP (Màn hình > 768px) -->
+          <app-excel-export-button
+            fileName="nguoi-dung"
+            sheetName="Người dùng"
+            [columns]="userExcelColumns"
+            [loadRows]="loadUsersForExcel"
+            [disabled]="loading() || !total()"
+          />
           <div class="desktop-view">
             <nz-table
               #userTable
@@ -692,6 +702,23 @@ import {
   `,
 })
 export class UserManagementComponent implements OnInit {
+  protected readonly userExcelColumns: readonly ExcelColumn<User>[] = [
+    { header: 'Họ tên', value: (row) => row.full_name },
+    { header: 'Email', value: (row) => row.email },
+    { header: 'Số điện thoại', value: (row) => row.phone },
+    { header: 'Vai trò', value: (row) => this.roleLabel(row.role) },
+    { header: 'Trạng thái', value: (row) => this.statusLabel(row.status) },
+  ];
+
+  protected readonly loadUsersForExcel = () => {
+    const filters = this.userFilters();
+    return loadExportPages((skip, limit) =>
+      this.userSvc
+        .getUserPage({ ...filters, skip, limit })
+        .pipe(map(({ users, total }) => ({ items: users, total }))),
+    );
+  };
+
   private readonly userSvc = inject(UserManagementService);
   private readonly message = inject(NzMessageService);
   private readonly fb = inject(FormBuilder);
@@ -755,11 +782,9 @@ export class UserManagementComponent implements OnInit {
     this.loading.set(true);
     this.pageRequest = this.userSvc
       .getUserPage({
+        ...this.userFilters(),
         skip: (this.page - 1) * this.pageSize,
         limit: this.pageSize,
-        role: this.filterRole ?? undefined,
-        status: this.filterStatus ?? undefined,
-        search: this.searchText.trim() || undefined,
       })
       .subscribe({
         next: ({ users, total }) => {
@@ -777,6 +802,14 @@ export class UserManagementComponent implements OnInit {
           this.loading.set(false);
         },
       });
+  }
+
+  private userFilters() {
+    return {
+      role: this.filterRole ?? undefined,
+      status: this.filterStatus ?? undefined,
+      search: this.searchText.trim() || undefined,
+    };
   }
 
   onSearch(text: string): void {

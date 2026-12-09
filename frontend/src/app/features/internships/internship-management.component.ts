@@ -39,11 +39,14 @@ import {
   UserSummary,
 } from '../../core/api/internship.service';
 import { Roadmap, TrainingService } from '../../core/api/training.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-internship-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -109,6 +112,12 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
         </div>
 
         <!-- Internships Table -->
+        <app-excel-export-button
+          fileName="dot-thuc-tap"
+          sheetName="Đợt thực tập"
+          [columns]="internshipExcelColumns"
+          [rows]="filteredInternships()"
+        />
         <nz-table
           #internshipTable
           [nzData]="filteredInternships()"
@@ -230,6 +239,12 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
           </div>
 
           <!-- Members Table -->
+          <app-excel-export-button
+            fileName="thanh-vien-thuc-tap"
+            sheetName="Thành viên thực tập"
+            [columns]="memberExcelColumns"
+            [rows]="filteredMembers()"
+          />
           <nz-table
             #memberTable
             [nzData]="filteredMembers()"
@@ -1266,6 +1281,34 @@ import { Roadmap, TrainingService } from '../../core/api/training.service';
   ],
 })
 export class InternshipManagementComponent implements OnInit {
+  protected readonly internshipExcelColumns: readonly ExcelColumn<Internship>[] = [
+    { header: 'Tên đợt thực tập', value: (row) => row.name },
+    { header: 'Ngày bắt đầu', value: (row) => excelDate(row.start_date) },
+    { header: 'Ngày kết thúc', value: (row) => excelDate(row.end_date) },
+    { header: 'Trạng thái', value: (row) => this.getStatusLabel(row.status) },
+    { header: 'Số thực tập sinh', value: (row) => row.members_count ?? 0 },
+  ];
+
+  protected readonly memberExcelColumns: readonly ExcelColumn<InternshipMember>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern?.full_name },
+    { header: 'Email', value: (row) => row.intern?.email },
+    { header: 'Vị trí thực tập', value: (row) => this.positionLabel(row.position) },
+    {
+      header: 'Lộ trình đào tạo',
+      value: (row) => (row.roadmap_id ? this.roadmapName(row.roadmap_id) : 'Chưa giao'),
+    },
+    { header: 'Mentor phụ trách', value: (row) => row.mentor?.full_name ?? 'Chưa phân công' },
+    {
+      header: 'Ngày bắt đầu',
+      value: (row) => excelDate(row.start_date || this.selectedInternship()?.start_date),
+    },
+    {
+      header: 'Ngày kết thúc',
+      value: (row) => excelDate(row.end_date || this.selectedInternship()?.end_date),
+    },
+    { header: 'Trạng thái', value: (row) => this.getMemberStatusLabel(row.status) },
+  ];
+
   protected readonly positionLabel = internshipPositionLabel;
   private readonly internshipService = inject(InternshipService);
   private readonly trainingService = inject(TrainingService);

@@ -45,12 +45,16 @@ import {
   MentorService,
   PendingQuizGradingItem,
   QuizAttemptGradingDetail,
+  QuizAttemptDetail,
 } from '../../core/api/mentor.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate, quizResultLabel } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-mentor-intern-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     NzAlertModule,
@@ -155,6 +159,13 @@ import {
       <nz-card class="list-card" [nzBordered]="false">
         <nz-spin [nzSpinning]="loading()">
           <!-- DESKTOP TABLE (> 768px) -->
+          <app-excel-export-button
+            fileName="thuc-tap-sinh-phu-trach"
+            sheetName="Thực tập sinh phụ trách"
+            [columns]="internExcelColumns"
+            [rows]="interns()"
+            [disabled]="loading()"
+          />
           <div class="desktop-table">
             <nz-table
               #internTable
@@ -555,6 +566,12 @@ import {
                   <div class="tab-pane">
                     @if (d.quiz_attempts && d.quiz_attempts.length > 0) {
                       <div class="table-responsive">
+                        <app-excel-export-button
+                          fileName="ket-qua-bai-kiem-tra"
+                          sheetName="Kết quả bài kiểm tra"
+                          [columns]="quizAttemptExcelColumns"
+                          [rows]="d.quiz_attempts"
+                        />
                         <nz-table
                           #quizTable
                           class="responsive-card-table responsive-card-table--compact"
@@ -629,6 +646,12 @@ import {
                 <nz-tab nzTitle="Lịch sử phân công">
                   <div class="tab-pane">
                     @if (d.assignment_history && d.assignment_history.length > 0) {
+                      <app-excel-export-button
+                        fileName="lich-su-phan-cong-mentor"
+                        sheetName="Lịch sử phân công Mentor"
+                        [columns]="auditExcelColumns"
+                        [rows]="d.assignment_history"
+                      />
                       <nz-timeline>
                         @for (hist of d.assignment_history; track hist.changed_at) {
                           <nz-timeline-item [nzColor]="hist.action === 'ASSIGN' ? 'green' : 'blue'">
@@ -784,6 +807,12 @@ import {
           } @else if (statusHistoryItems().length === 0) {
             <nz-empty nzNotFoundContent="Không có lịch sử trạng thái"></nz-empty>
           } @else {
+            <app-excel-export-button
+              fileName="lich-su-trang-thai-thuc-tap"
+              sheetName="Lịch sử trạng thái thực tập"
+              [columns]="statusHistoryExcelColumns"
+              [rows]="statusHistoryItems()"
+            />
             <nz-timeline class="status-history-timeline">
               @for (item of statusHistoryItems(); track item.id) {
                 <nz-timeline-item [nzColor]="getTimelineItemColor(item)">
@@ -954,6 +983,12 @@ import {
       >
         <ng-container *nzModalContent>
           <nz-spin [nzSpinning]="proposalsLoading()">
+            <app-excel-export-button
+              fileName="lich-su-de-xuat"
+              sheetName="Lịch sử đề xuất"
+              [columns]="proposalExcelColumns"
+              [rows]="proposals()"
+            />
             <nz-table
               #proposalTable
               class="responsive-card-table responsive-card-table--compact"
@@ -1006,6 +1041,12 @@ import {
           <nz-spin [nzSpinning]="auditLoading()">
             @if (allAuditHistory().length > 0) {
               <div class="table-responsive">
+                <app-excel-export-button
+                  fileName="lich-su-phan-cong-mentor"
+                  sheetName="Lịch sử phân công Mentor"
+                  [columns]="auditExcelColumns"
+                  [rows]="allAuditHistory()"
+                />
                 <nz-table
                   #auditTable
                   class="responsive-card-table responsive-card-table--compact"
@@ -1078,6 +1119,12 @@ import {
               </div>
             }
             @if (pendingGradingsList().length > 0) {
+              <app-excel-export-button
+                fileName="bai-kiem-tra-cho-cham"
+                sheetName="Bài kiểm tra chờ chấm"
+                [columns]="pendingGradingExcelColumns"
+                [rows]="pendingGradingsList()"
+              />
               <nz-table
                 #pendingGradingsTable
                 [nzData]="pendingGradingsList()"
@@ -1740,6 +1787,73 @@ import {
   ],
 })
 export class MentorInternManagementComponent implements OnInit {
+  protected readonly internExcelColumns: readonly ExcelColumn<MentorInternListItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Email', value: (row) => row.intern_email },
+    { header: 'Vị trí thực tập', value: (row) => this.positionLabel(row.position) },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Lộ trình', value: (row) => row.roadmap_name },
+    { header: 'Tiến độ (%)', value: (row) => row.progress_percent },
+    { header: 'Bài kiểm tra đã đạt', value: (row) => row.quizzes_passed },
+    { header: 'Trạng thái', value: (row) => this.getStatusLabel(row.status) },
+  ];
+
+  protected readonly quizAttemptExcelColumns: readonly ExcelColumn<QuizAttemptDetail>[] = [
+    { header: 'Bài kiểm tra', value: (row) => row.quiz_title },
+    { header: 'Lượt', value: (row) => row.attempt_no },
+    { header: 'Điểm', value: (row) => row.score },
+    {
+      header: 'Kết quả',
+      value: (row) =>
+        row.grading_status === 'PENDING_GRADING' ? 'Chờ chấm' : quizResultLabel(row.passed),
+    },
+    { header: 'Bắt đầu', value: (row) => excelDate(row.started_at) },
+    { header: 'Nộp bài', value: (row) => excelDate(row.submitted_at) },
+  ];
+
+  protected readonly proposalExcelColumns: readonly ExcelColumn<InternshipProposalItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name ?? row.intern_email },
+    { header: 'Loại đề xuất', value: (row) => this.getProposalTypeLabel(row.type) },
+    { header: 'Lý do', value: (row) => row.reason },
+    { header: 'Trạng thái', value: (row) => this.getReviewStatusLabel(row.status) },
+    { header: 'Ngày tạo', value: (row) => excelDate(row.created_at) },
+    { header: 'Phản hồi quản trị', value: (row) => row.review_note },
+  ];
+
+  protected readonly auditExcelColumns: readonly ExcelColumn<MentorAssignmentHistoryItem>[] = [
+    { header: 'Thời điểm', value: (row) => excelDate(row.changed_at) },
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Loại', value: (row) => (row.action === 'ASSIGN' ? 'Phân công' : 'Thay đổi') },
+    { header: 'Mentor cũ', value: (row) => row.old_mentor_name },
+    { header: 'Mentor mới', value: (row) => row.new_mentor_name },
+    { header: 'Người thực hiện', value: (row) => row.changed_by_name },
+    { header: 'Ghi chú', value: (row) => row.note },
+  ];
+
+  protected readonly statusHistoryExcelColumns: readonly ExcelColumn<InternshipStatusHistoryItem>[] =
+    [
+      { header: 'Thời điểm', value: (row) => excelDate(row.changed_at) },
+      { header: 'Thao tác', value: (row) => this.getHistoryActionLabel(row.action) },
+      {
+        header: 'Trạng thái trước',
+        value: (row) => this.getStatusLabel(row.from_status || 'INITIAL'),
+      },
+      { header: 'Trạng thái sau', value: (row) => this.getStatusLabel(row.to_status) },
+      { header: 'Người đề xuất', value: (row) => row.requested_by_name },
+      { header: 'Người duyệt', value: (row) => row.reviewed_by_name },
+      { header: 'Lý do', value: (row) => row.reason },
+      { header: 'Ghi chú duyệt', value: (row) => row.review_note },
+    ];
+
+  protected readonly pendingGradingExcelColumns: readonly ExcelColumn<PendingQuizGradingItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Email', value: (row) => row.intern_email },
+    { header: 'Bài kiểm tra', value: (row) => row.quiz_title },
+    { header: 'Lượt', value: (row) => row.attempt_no },
+    { header: 'Số câu chờ chấm', value: (row) => row.ungraded_questions },
+    { header: 'Thời gian nộp', value: (row) => excelDate(row.submitted_at) },
+  ];
+
   protected readonly positionLabel = internshipPositionLabel;
   private readonly mentorService = inject(MentorService);
   private readonly internshipService = inject(InternshipService);

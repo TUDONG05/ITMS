@@ -37,11 +37,14 @@ import {
   MentorInternListItem,
   MentorService,
 } from '../../core/api/mentor.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-mentor-internship-status',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     NzAlertModule,
@@ -164,6 +167,12 @@ import {
             </div>
 
             <!-- INTERN TABLE -->
+            <app-excel-export-button
+              fileName="trang-thai-thuc-tap"
+              sheetName="Trạng thái thực tập"
+              [columns]="internExcelColumns"
+              [rows]="filteredInterns()"
+            />
             <nz-table
               #internTable
               [nzData]="filteredInterns()"
@@ -271,6 +280,12 @@ import {
               </nz-select>
             </div>
 
+            <app-excel-export-button
+              fileName="de-xuat-cua-mentor"
+              sheetName="Đề xuất của Mentor"
+              [columns]="proposalExcelColumns"
+              [rows]="filteredProposals()"
+            />
             <nz-table
               #proposalTable
               class="responsive-card-table"
@@ -900,6 +915,25 @@ import {
   ],
 })
 export class MentorInternshipStatusComponent implements OnInit {
+  protected readonly internExcelColumns: readonly ExcelColumn<MentorInternListItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Email', value: (row) => row.intern_email },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Ngày bắt đầu', value: (row) => excelDate(row.start_date) },
+    { header: 'Ngày kết thúc', value: (row) => excelDate(row.end_date) },
+    { header: 'Trạng thái', value: (row) => this.getStatusLabel(row.status) },
+  ];
+
+  protected readonly proposalExcelColumns: readonly ExcelColumn<InternshipProposalItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name ?? row.intern_email },
+    { header: 'Loại đề xuất', value: (row) => this.getProposalTypeLabel(row.type) },
+    { header: 'Ngày kết thúc mới', value: (row) => excelDate(row.requested_end_date) },
+    { header: 'Lý do đề xuất', value: (row) => row.reason },
+    { header: 'Trạng thái', value: (row) => this.getReviewStatusLabel(row.status) },
+    { header: 'Ngày tạo', value: (row) => excelDate(row.created_at) },
+    { header: 'Phản hồi quản trị', value: (row) => row.review_note },
+  ];
+
   private readonly mentorService = inject(MentorService);
   private readonly message = inject(NzMessageService);
   private readonly cdr = inject(ChangeDetectorRef);

@@ -36,6 +36,8 @@ import {
   TaskStatus,
   TaskSubmission,
 } from '../../core/api/task.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 const STATUS_LABEL: Record<string, string> = {
   TODO: 'Chưa nộp',
@@ -57,6 +59,7 @@ const STATUS_COLOR: Record<string, string> = {
   selector: 'app-task-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     NzButtonModule,
@@ -80,6 +83,27 @@ const STATUS_COLOR: Record<string, string> = {
   styleUrl: './task-management.component.scss',
 })
 export class TaskManagementComponent implements OnInit {
+  protected readonly taskExcelColumns: readonly ExcelColumn<Task>[] = [
+    { header: 'Task', value: (row) => row.title },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Hạn nộp', value: (row) => excelDate(row.deadline) },
+    { header: 'Ưu tiên', value: (row) => row.priority },
+    { header: 'Trạng thái', value: (row) => this.statusLabel(this.taskStatus(row)) },
+    { header: 'Bài nộp', value: (row) => row.submissions_count },
+    { header: 'Trao đổi', value: (row) => row.comments_count },
+    { header: 'Quá hạn', value: (row) => (row.is_overdue ? 'Có' : 'Không') },
+  ];
+
+  protected readonly submissionExcelColumns: readonly ExcelColumn<TaskSubmission>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Nội dung', value: (row) => row.content },
+    { header: 'Tệp / liên kết', value: (row) => row.file_url },
+    { header: 'Trạng thái', value: (row) => row.status },
+    { header: 'Ngày nộp', value: (row) => excelDate(row.submitted_at) },
+    { header: 'Nộp muộn', value: (row) => (row.is_late ? 'Có' : 'Không') },
+    { header: 'Nhận xét Mentor', value: (row) => row.review_comment },
+  ];
+
   private readonly taskService = inject(TaskService);
   private readonly mentorService = inject(MentorService);
   private readonly internshipService = inject(InternshipService);

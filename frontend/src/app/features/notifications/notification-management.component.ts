@@ -32,11 +32,14 @@ import { NzCardModule } from 'ng-zorro-antd/card';
 import { AuthService } from '../../core/api/auth.service';
 import { User, UserManagementService } from '../../core/api/user-management.service';
 import { Notification, NotificationService } from '../../core/api/notification.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-notification-management',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ExcelExportButtonComponent,
     DatePipe,
     SlicePipe,
     FormsModule,
@@ -79,6 +82,13 @@ import { Notification, NotificationService } from '../../core/api/notification.s
         }
 
         <nz-card [nzBordered]="false" class="notification-table-card">
+          <app-excel-export-button
+            fileName="thong-bao-da-gui"
+            sheetName="Thông báo đã gửi"
+            [columns]="adminNotificationExcelColumns"
+            [rows]="notifications()"
+            [disabled]="isLoading()"
+          />
           <nz-table
             #adminTable
             class="responsive-card-table"
@@ -308,6 +318,13 @@ import { Notification, NotificationService } from '../../core/api/notification.s
           @if (notifications().length === 0 && !isLoading()) {
             <nz-empty nzNotFoundContent="Không có thông báo nào"></nz-empty>
           } @else {
+            <app-excel-export-button
+              fileName="thong-bao-cua-toi"
+              sheetName="Thông báo của tôi"
+              [columns]="inboxExcelColumns"
+              [rows]="notifications()"
+              [disabled]="isLoading()"
+            />
             <div class="notif-list">
               @for (n of notifications(); track n.id) {
                 <nz-card
@@ -578,6 +595,24 @@ import { Notification, NotificationService } from '../../core/api/notification.s
   ],
 })
 export class NotificationManagementComponent implements OnInit, OnDestroy {
+  protected readonly adminNotificationExcelColumns: readonly ExcelColumn<Notification>[] = [
+    { header: 'Tiêu đề', value: (row) => row.title },
+    { header: 'Nội dung', value: (row) => row.content },
+    { header: 'Đối tượng', value: (row) => this.targetTooltip(row) || this.targetLabel(row) },
+    { header: 'Lượt đọc', value: (row) => row.read_count ?? 0 },
+    { header: 'Ngày gửi', value: (row) => excelDate(row.created_at) },
+    { header: 'Người tạo', value: (row) => row.creator_name },
+  ];
+
+  protected readonly inboxExcelColumns: readonly ExcelColumn<Notification>[] = [
+    { header: 'Tiêu đề', value: (row) => row.title },
+    { header: 'Nội dung', value: (row) => row.content },
+    { header: 'Người gửi', value: (row) => row.creator_name },
+    { header: 'Ngày gửi', value: (row) => excelDate(row.created_at) },
+    { header: 'Trạng thái', value: (row) => (row.is_read ? 'Đã đọc' : 'Chưa đọc') },
+    { header: 'Ngày đọc', value: (row) => excelDate(row.read_at) },
+  ];
+
   private readonly notifService = inject(NotificationService);
   private readonly authService = inject(AuthService);
   private readonly message = inject(NzMessageService);

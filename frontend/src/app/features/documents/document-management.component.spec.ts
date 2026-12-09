@@ -12,7 +12,7 @@ import {
 } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { Observable, Subject, of, throwError } from 'rxjs';
+import { Observable, Subject, firstValueFrom, of, throwError } from 'rxjs';
 import {
   DocumentListResponse,
   DocumentsService,
@@ -90,6 +90,31 @@ describe('DocumentManagementComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
   }
+
+  it('loads every page of documents for Excel with the active filters', async () => {
+    component['setPositionFilter']('BACKEND');
+    component['setFormatFilter']('pdf');
+    component['onSearch']('Python');
+    const firstPage = Array.from({ length: 100 }, (_, index) => ({
+      ...DOCUMENT,
+      id: `document-${index}`,
+    }));
+    const lastDocument = { ...DOCUMENT, id: 'document-100' };
+    listDocuments
+      .mockClear()
+      .mockImplementation(({ skip }) =>
+        of({ items: skip === 0 ? firstPage : [lastDocument], total: 101, formats: ['pdf'] }),
+      );
+
+    await expect(firstValueFrom(component['loadDocumentsForExcel']())).resolves.toEqual([
+      ...firstPage,
+      lastDocument,
+    ]);
+    expect(listDocuments.mock.calls).toEqual([
+      [{ search: 'Python', position: 'BACKEND', format: 'pdf', skip: 0, limit: 100 }],
+      [{ search: 'Python', position: 'BACKEND', format: 'pdf', skip: 100, limit: 100 }],
+    ]);
+  });
 
   it('opens a PDF preview in the page and clears it on close', async () => {
     await render();

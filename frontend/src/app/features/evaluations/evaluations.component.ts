@@ -29,6 +29,7 @@ import { apiMessage } from '../../core/api/api-error';
 import {
   Evaluation,
   EvaluationCriterion,
+  EvaluationScore,
   EvaluationService,
   EvaluationStatus,
   EvaluationType,
@@ -39,6 +40,8 @@ import {
 import { AuthService } from '../../core/api/auth.service';
 import { MentorInternListItem, MentorService } from '../../core/api/mentor.service';
 import { EvaluationCriteriaComponent } from './evaluation-criteria.component';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 const TYPE_LABEL: Record<EvaluationType, string> = {
   WEEKLY: 'Nhận xét tuần',
@@ -84,6 +87,7 @@ const STATUS_LABEL: Record<EvaluationStatus, string> = {
   selector: 'app-evaluations',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     DatePipe,
     NgTemplateOutlet,
     FormsModule,
@@ -109,6 +113,24 @@ const STATUS_LABEL: Record<EvaluationStatus, string> = {
   styleUrl: './evaluations.component.scss',
 })
 export class EvaluationsComponent implements OnInit {
+  protected readonly evaluationExcelColumns: readonly ExcelColumn<Evaluation>[] = [
+    { header: 'Intern', value: (row) => row.intern_name },
+    { header: 'Mentor', value: (row) => row.mentor_name },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Loại', value: (row) => this.typeLabel(row.evaluation_type) },
+    { header: 'Tổng điểm', value: (row) => row.total_score },
+    { header: 'Kết luận', value: (row) => (row.verdict ? this.verdictLabel(row.verdict) : null) },
+    { header: 'Trạng thái', value: (row) => this.statusLabel(row.status) },
+    { header: 'Cập nhật', value: (row) => excelDate(row.updated_at) },
+  ];
+
+  protected readonly scoreExcelColumns: readonly ExcelColumn<EvaluationScore>[] = [
+    { header: 'Tiêu chí', value: (row) => row.name },
+    { header: 'Trọng số (%)', value: (row) => row.weight },
+    { header: 'Điểm', value: (row) => row.score },
+    { header: 'Điểm tối đa', value: (row) => row.max_score },
+  ];
+
   private readonly auth = inject(AuthService);
   private readonly evaluationService = inject(EvaluationService);
   private readonly mentorService = inject(MentorService);

@@ -39,6 +39,12 @@
             }
           </nz-select>
         </div>
+        <app-excel-export-button
+          fileName="noi-dung-cua-toi"
+          sheetName="Nội dung của tôi"
+          [columns]="learningContentExcelColumns"
+          [rows]="filteredContents()"
+        />
         <nz-table
           #documentTable
           class="responsive-card-table"
@@ -102,6 +108,12 @@
             </p>
           </div>
         </div>
+        <app-excel-export-button
+          fileName="bai-kiem-tra-cua-toi"
+          sheetName="Bài kiểm tra của tôi"
+          [columns]="learningQuizExcelColumns"
+          [rows]="allQuizzes()"
+        />
         <nz-table
           #quizTable
           class="responsive-card-table"
@@ -568,6 +580,12 @@
         Điểm đạt từ {{ data.pass_score }}, đã làm {{ data.attempts_used }}/{{ data.max_attempts }}
         lượt.
       </p>
+      <app-excel-export-button
+        fileName="lich-su-lam-bai"
+        sheetName="Lịch sử làm bài"
+        [columns]="attemptExcelColumns"
+        [rows]="data.attempts"
+      />
       <nz-table
         class="responsive-card-table responsive-card-table--compact"
         [nzData]="data.attempts"
