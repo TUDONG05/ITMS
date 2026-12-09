@@ -37,6 +37,8 @@ import {
   InternshipPosition,
   internshipPositionLabel,
 } from '../../core/api/internship.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate, loadExportPages } from '../../core/export/excel-export';
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
@@ -51,6 +53,7 @@ function errorMessage(error: unknown, fallback: string): string {
   selector: 'app-document-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     DocumentPreviewComponent,
     DatePipe,
     DecimalPipe,
@@ -131,6 +134,13 @@ function errorMessage(error: unknown, fallback: string): string {
             <button nz-button type="button" (click)="loadDocuments()">Thử lại</button>
           </div>
         }
+        <app-excel-export-button
+          fileName="tai-lieu"
+          sheetName="Tài liệu"
+          [columns]="documentExcelColumns"
+          [loadRows]="loadDocumentsForExcel"
+          [disabled]="loading() || !total()"
+        />
         <nz-table
           #documentTable
           class="document-table responsive-card-table"
@@ -482,6 +492,24 @@ function errorMessage(error: unknown, fallback: string): string {
   ],
 })
 export class DocumentManagementComponent implements OnInit {
+  protected readonly documentExcelColumns: readonly ExcelColumn<LibraryDocument>[] = [
+    { header: 'Tài liệu', value: (row) => row.title },
+    { header: 'Mô tả', value: (row) => row.description },
+    { header: 'Định dạng', value: (row) => this.formatLabel(row.format) },
+    {
+      header: 'Vị trí thực tập',
+      value: (row) => row.positions.map(internshipPositionLabel).join(', ') || 'Dùng chung',
+    },
+    { header: 'Cập nhật', value: (row) => excelDate(row.updated_at) },
+  ];
+
+  protected readonly loadDocumentsForExcel = () => {
+    const filters = this.documentFilters();
+    return loadExportPages((skip, limit) =>
+      this.documentsService.listDocuments({ ...filters, skip, limit }),
+    );
+  };
+
   protected readonly previewDocument = signal<LibraryDocument | null>(null);
 
   protected openPreview(document: LibraryDocument): void {
@@ -544,9 +572,7 @@ export class DocumentManagementComponent implements OnInit {
     this.listError.set(null);
     this.listRequest = this.documentsService
       .listDocuments({
-        search: this.search,
-        position: this.positionFilter,
-        format: this.formatFilter,
+        ...this.documentFilters(),
         skip: (this.page() - 1) * this.pageSize,
         limit: this.pageSize,
       })
@@ -573,6 +599,14 @@ export class DocumentManagementComponent implements OnInit {
           this.loading.set(false);
         },
       });
+  }
+
+  private documentFilters() {
+    return {
+      search: this.search,
+      position: this.positionFilter,
+      format: this.formatFilter,
+    };
   }
 
   protected onSearch(value: string): void {

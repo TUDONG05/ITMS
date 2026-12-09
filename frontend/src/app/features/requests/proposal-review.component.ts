@@ -27,11 +27,14 @@ import {
   RequestType,
   ReviewRequestPayload,
 } from '../../core/api/internship.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-proposal-review',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    ExcelExportButtonComponent,
     DatePipe,
     FormsModule,
     NzButtonModule,
@@ -86,6 +89,18 @@ import {
   `,
 })
 export class ProposalReviewComponent implements OnInit {
+  protected readonly proposalExcelColumns: readonly ExcelColumn<InternshipRequest>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name ?? row.intern_email },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Người đề xuất', value: (row) => row.mentor_name },
+    { header: 'Loại đề xuất', value: (row) => this.types[row.type] },
+    { header: 'Ngày gửi', value: (row) => excelDate(row.created_at) },
+    { header: 'Trạng thái', value: (row) => this.statuses[row.status].label },
+    { header: 'Ngày kết thúc đề xuất', value: (row) => excelDate(row.requested_end_date) },
+    { header: 'Lý do', value: (row) => row.reason },
+    { header: 'Ghi chú duyệt', value: (row) => row.review_note },
+  ];
+
   private readonly internshipService = inject(InternshipService);
   private readonly message = inject(NzMessageService);
   private readonly destroyRef = inject(DestroyRef);

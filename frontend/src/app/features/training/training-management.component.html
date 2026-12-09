@@ -42,6 +42,13 @@
     <!-- Roadmap Content (Desktop Table + Mobile Cards) -->
     <nz-spin [nzSpinning]="isLoading()">
       <!-- 1. BẢNG DỮ LIỆU DESKTOP (> 768px) -->
+      <app-excel-export-button
+        fileName="lo-trinh-dao-tao"
+        sheetName="Lộ trình đào tạo"
+        [columns]="roadmapExcelColumns"
+        [rows]="filteredRoadmaps()"
+        [disabled]="isLoading()"
+      />
       <div class="desktop-view">
         <nz-table
           #roadmapTable
@@ -248,6 +255,13 @@
             nzNotFoundContent="Roadmap này chưa có Phase nào. Hãy thêm Phase mới!"
           ></nz-empty>
         }
+        <app-excel-export-button
+          fileName="giai-doan-dao-tao"
+          sheetName="Giai đoạn đào tạo"
+          [columns]="phaseExcelColumns"
+          [rows]="detail.phases"
+          [disabled]="isDetailLoading()"
+        />
         <nz-collapse>
           @for (phase of detail.phases; track phase.id) {
             <nz-collapse-panel
@@ -330,6 +344,12 @@
                 }
 
                 <!-- Desktop Table (> 768px): Chiếm trọn 100% bề rộng khung hình -->
+                <app-excel-export-button
+                  fileName="noi-dung-hoc-tap"
+                  sheetName="Nội dung học tập"
+                  [columns]="contentExcelColumns"
+                  [rows]="phase.contents"
+                />
                 <div class="desktop-only">
                   <nz-table
                     [nzData]="phase.contents"
@@ -524,6 +544,12 @@
                 }
 
                 <!-- Desktop Table (> 768px): Chiếm trọn 100% khung hình -->
+                <app-excel-export-button
+                  fileName="bai-kiem-tra"
+                  sheetName="Bài kiểm tra"
+                  [columns]="quizExcelColumns"
+                  [rows]="getPhaseQuizzes(phase.id)"
+                />
                 <div class="desktop-only">
                   <nz-table
                     [nzData]="getPhaseQuizzes(phase.id)"
@@ -938,6 +964,12 @@
             }
             @if (questions().length > 0) {
               <!-- Desktop Table: Chiếm 100% bề rộng Modal -->
+              <app-excel-export-button
+                fileName="cau-hoi-kiem-tra"
+                sheetName="Câu hỏi kiểm tra"
+                [columns]="questionExcelColumns"
+                [rows]="questions()"
+              />
               <div class="desktop-only">
                 <nz-table
                   [nzData]="questions()"

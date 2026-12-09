@@ -28,6 +28,12 @@
       <h2 class="title">Kết quả đánh giá</h2>
       <p class="muted">Chỉ hiển thị các đánh giá và nhận xét mà Mentor đã công bố cho bạn.</p>
     </div>
+    <app-excel-export-button
+      fileName="danh-gia-cua-toi"
+      sheetName="Đánh giá của tôi"
+      [columns]="evaluationExcelColumns"
+      [rows]="evaluations()"
+    />
     @for (evaluation of evaluations(); track evaluation.id) {
       <nz-card class="eval-card" [nzBordered]="false">
         <div class="eval-head">
@@ -98,6 +104,12 @@
 
 <!-- Bảng điểm theo tiêu chí, dùng cho thẻ của Intern và ngăn chi tiết -->
 <ng-template #scoresTable let-evaluation>
+  <app-excel-export-button
+    fileName="diem-theo-tieu-chi"
+    sheetName="Điểm theo tiêu chí"
+    [columns]="scoreExcelColumns"
+    [rows]="evaluation.scores"
+  />
   <nz-table
     class="responsive-card-table responsive-card-table--compact"
     [nzData]="evaluation.scores"
@@ -182,6 +194,12 @@
         <button nz-button nzType="primary" (click)="load()">Thử lại</button>
       </div>
     } @else {
+      <app-excel-export-button
+        fileName="danh-gia-thuc-tap"
+        sheetName="Đánh giá thực tập"
+        [columns]="evaluationExcelColumns"
+        [rows]="evaluations()"
+      />
       <nz-table
         #evaluationTable
         class="responsive-card-table"

@@ -37,6 +37,12 @@
       <p role="alert">Không thể tải danh sách đề xuất thực tập.</p>
       <button nz-button nzType="default" (click)="loadProposals()">Thử lại</button>
     } @else {
+      <app-excel-export-button
+        fileName="de-xuat-thuc-tap"
+        sheetName="Đề xuất thực tập"
+        [columns]="proposalExcelColumns"
+        [rows]="filteredProposals()"
+      />
       <nz-table
         #proposalTable
         [nzData]="filteredProposals()"

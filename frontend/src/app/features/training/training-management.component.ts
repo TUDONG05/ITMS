@@ -34,6 +34,7 @@ import {
   ContentType,
   LearningContent,
   Phase,
+  PhaseDetail,
   Question,
   QuestionType,
   Quiz,
@@ -50,6 +51,8 @@ import {
   InternshipPosition,
   internshipPositionLabel,
 } from '../../core/api/internship.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn } from '../../core/export/excel-export';
 
 export interface DraftQuestion {
   tempId: string;
@@ -66,6 +69,7 @@ export interface DraftQuestion {
   selector: 'app-training-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -91,6 +95,58 @@ export interface DraftQuestion {
   styleUrl: './training-management.component.scss',
 })
 export class TrainingManagementComponent implements OnInit {
+  protected readonly roadmapExcelColumns: readonly ExcelColumn<Roadmap>[] = [
+    { header: 'Tên lộ trình', value: (row) => row.name },
+    { header: 'Vị trí thực tập', value: (row) => this.positionLabel(row.position) },
+    { header: 'Mô tả', value: (row) => row.description },
+    { header: 'Trạng thái', value: (row) => this.getRoadmapStatusLabel(row.status) },
+    { header: 'Số giai đoạn', value: (row) => row.phase_count },
+  ];
+
+  protected readonly phaseExcelColumns: readonly ExcelColumn<PhaseDetail>[] = [
+    { header: 'Thứ tự', value: (row) => row.order_no },
+    { header: 'Giai đoạn', value: (row) => row.name },
+    { header: 'Mô tả', value: (row) => row.description },
+    { header: 'Số nội dung học tập', value: (row) => row.contents.length },
+    { header: 'Số bài kiểm tra', value: (row) => row.quiz_count },
+  ];
+
+  protected readonly contentExcelColumns: readonly ExcelColumn<LearningContent>[] = [
+    { header: 'Thứ tự', value: (row) => row.order_no },
+    { header: 'Tiêu đề', value: (row) => row.title },
+    { header: 'Mô tả', value: (row) => row.description },
+    { header: 'Nội dung', value: (row) => row.content },
+    { header: 'Phân loại', value: (row) => this.getContentTypeLabel(row.type) },
+    {
+      header: 'Tài liệu',
+      value: (row) => row.documents?.map((document) => document.title).join(', '),
+    },
+    { header: 'Liên kết tài nguyên', value: (row) => row.resource_url },
+  ];
+
+  protected readonly quizExcelColumns: readonly ExcelColumn<Quiz>[] = [
+    { header: 'Tiêu đề', value: (row) => row.title },
+    { header: 'Mô tả', value: (row) => row.description },
+    { header: 'Thời gian (phút)', value: (row) => row.duration_minutes },
+    { header: 'Điểm đạt', value: (row) => row.pass_score },
+    { header: 'Số lần thử', value: (row) => row.max_attempts },
+    { header: 'Trạng thái', value: (row) => this.getQuizStatusLabel(row.status) },
+  ];
+
+  protected readonly questionExcelColumns: readonly ExcelColumn<Question>[] = [
+    { header: 'Thứ tự', value: (row) => row.order_no },
+    { header: 'Câu hỏi', value: (row) => row.content },
+    {
+      header: 'Lựa chọn',
+      value: (row) =>
+        this.getQuestionOptionsList(row.options)
+          .map((option) => option.text)
+          .join('\n'),
+    },
+    { header: 'Loại câu hỏi', value: (row) => this.getQuestionTypeLabel(row.type) },
+    { header: 'Điểm', value: (row) => row.score },
+  ];
+
   protected readonly positionOptions = INTERNSHIP_POSITIONS;
   protected readonly positionLabel = internshipPositionLabel;
   private readonly trainingService = inject(TrainingService);

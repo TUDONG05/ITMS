@@ -49,6 +49,12 @@
   } @else if (!filteredTasks().length) {
     <nz-empty nzNotFoundContent="Chưa có task"></nz-empty>
   } @else {
+    <app-excel-export-button
+      fileName="danh-sach-task"
+      sheetName="Danh sách task"
+      [columns]="taskExcelColumns"
+      [rows]="filteredTasks()"
+    />
     <nz-table
       #taskTable
       class="responsive-card-table"
@@ -297,6 +303,12 @@
       @if (!visibleSubmissions(d).length) {
         <p class="muted">Chưa có bài nộp.</p>
       } @else {
+        <app-excel-export-button
+          fileName="bai-nop-task"
+          sheetName="Bài nộp task"
+          [columns]="submissionExcelColumns"
+          [rows]="visibleSubmissions(d)"
+        />
         @for (s of visibleSubmissions(d); track s.id) {
           <div class="submission">
             @if (d.assignment_mode === 'INDIVIDUAL') {
