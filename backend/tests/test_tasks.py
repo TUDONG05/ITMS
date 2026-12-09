@@ -9,10 +9,11 @@ from app.db.session import get_session_factory
 from app.main import app
 from app.models.enums import InternshipMemberStatus, InternshipStatus, UserRole, UserStatus
 from app.models.internship import Internship, InternshipMember
-from app.models.task import Task, TaskAssignee
+from app.models.task import Task, TaskAssignee, TaskSubmission
 from app.models.user import User
 from app.services.assistant_tools import AssistantToolService
 from app.services.dashboard import DashboardService
+from app.services.task_reminder import send_overdue_task_reminders
 
 
 @pytest.fixture
@@ -127,6 +128,81 @@ def _shareable_members(task_test_data):
         member.mentor_id = task_test_data["mentor_a"].id
         session.commit()
     return [str(task_test_data[key].id) for key in ("member_a", "member_b")]
+
+
+def test_overdue_reminders_repeat_by_vietnam_date_until_submission(client, task_test_data):
+    mentor = task_test_data["mentor_a"]
+    member_ids = [task_test_data[key].id for key in ("member_a", "member_b")]
+    now = datetime.now(UTC).replace(hour=16, minute=58)
+    overdue = now - timedelta(days=1)
+    with get_session_factory()() as session:
+
+        def add_task(title, deadline, *, mode="GROUP", status="TODO"):
+            task = Task(
+                title=title,
+                deadline=deadline,
+                status=status,
+                assignment_mode=mode,
+                created_by=mentor.id,
+                assignees=[
+                    TaskAssignee(internship_member_id=member_id) for member_id in member_ids
+                ],
+            )
+            session.add(task)
+            session.flush()
+            return task.id
+
+        group_id = add_task("Chưa nộp nhóm", overdue)
+        individual_id = add_task("Chưa nộp cá nhân", overdue, mode="INDIVIDUAL", status="SUBMITTED")
+        reviewed_id = add_task("Chờ sửa bài đã nộp", overdue, status="REVISION_REQUIRED")
+        add_task("Chưa đến hạn", now + timedelta(days=3))
+        add_task("Không có hạn", None)
+        add_task("Đã hủy", overdue, status="CANCELLED")
+        add_task("Đã hoàn thành", overdue, status="COMPLETED")
+        session.add_all(
+            [
+                TaskSubmission(task_id=individual_id, internship_member_id=member_ids[0]),
+                TaskSubmission(task_id=reviewed_id, status="REVISION_REQUIRED"),
+            ]
+        )
+        session.commit()
+
+        assert send_overdue_task_reminders(session, now) == 3
+        assert send_overdue_task_reminders(session, now + timedelta(minutes=1)) == 0
+
+    intern_a = {"X-User-Id": str(task_test_data["intern_a"].id)}
+    intern_b = {"X-User-Id": str(task_test_data["intern_b"].id)}
+
+    def reminders_for(headers):
+        response = client.get("/api/v1/notifications", headers=headers)
+        assert response.status_code == 200
+        return [n["content"] for n in response.json() if n["title"] == "Nhắc nộp công việc quá hạn"]
+
+    assert len(reminders_for(intern_a)) == 1
+    assert '"Chưa nộp nhóm"' in reminders_for(intern_a)[0]
+    assert len(reminders_for(intern_b)) == 2
+    assert any('"Chưa nộp cá nhân"' in content for content in reminders_for(intern_b))
+
+    response = client.post(
+        f"/api/v1/tasks/{group_id}/submit", headers=intern_a, json={"content": "Bài nhóm"}
+    )
+    assert response.status_code == 200, response.text
+
+    with get_session_factory()() as session:
+        assert send_overdue_task_reminders(session, now + timedelta(minutes=2)) == 1
+        assert send_overdue_task_reminders(session, now + timedelta(minutes=3)) == 0
+
+    assert len(reminders_for(intern_a)) == 1
+    assert sum('"Chưa nộp cá nhân"' in content for content in reminders_for(intern_b)) == 2
+
+    response = client.post(
+        f"/api/v1/tasks/{individual_id}/submit",
+        headers=intern_b,
+        json={"content": "Bài cá nhân"},
+    )
+    assert response.status_code == 200, response.text
+    with get_session_factory()() as session:
+        assert send_overdue_task_reminders(session, now + timedelta(days=1)) == 0
 
 
 def test_shared_task_is_one_record_visible_to_every_assignee(client, task_test_data):

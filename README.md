@@ -249,6 +249,10 @@ vercel login
 vercel link --yes --project itms
 ```
 
+Đặt biến môi trường `CRON_SECRET` bằng một chuỗi ngẫu nhiên trong môi trường
+Production của Vercel trước khi triển khai. Vercel dùng biến này để gọi lịch nhắc
+công việc quá hạn hằng ngày lúc 08:00 theo giờ Việt Nam (`01:00 UTC`).
+
 Migration production là bước phát hành độc lập, không chạy trong `vercel.json`:
 
 ```bash
