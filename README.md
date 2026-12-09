@@ -31,16 +31,17 @@ ITMS là hệ thống quản lý thực tập sinh hoàn chỉnh dành cho ba va
 - Dashboard và số liệu tổng quan theo từng vai trò.
 - Đăng nhập, ghi nhớ đăng nhập, đổi mật khẩu và khôi phục mật khẩu bằng OTP.
 - Hồ sơ cá nhân, ảnh đại diện và trung tâm thông báo.
+- Giao diện responsive trên các trang dashboard.
 - Trợ lý AI lưu lịch sử hội thoại, trích dẫn nguồn dữ liệu và chỉ truy vấn trong
   phạm vi RBAC của người đang đăng nhập.
 - Chín AI tool phục vụ tra cứu Intern, Mentor, lộ trình, tiến độ, task, deadline,
   kết quả quiz, đánh giá và thông báo.
 
-| Vai trò    | Khả năng chính                                                                                                                                                                                                 |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Admin**  | Quản lý người dùng, vai trò và trạng thái tài khoản; quản lý đợt thực tập, thành viên và phân công Mentor; vận hành LMS; quản lý tiêu chí đánh giá; duyệt yêu cầu vòng đời thực tập; tạo và quản lý thông báo. |
-| **Mentor** | Theo dõi Intern phụ trách, lộ trình và kết quả quiz; giao một task cho nhiều Intern theo chế độ làm chung hoặc làm độc lập, review bài nộp và trao đổi; lập/công bố đánh giá; gửi đề xuất gia hạn, dừng hoặc hoàn thành thực tập; xem lịch sử trạng thái và phân công. |
-| **Intern** | Học theo roadmap, mở tài liệu, cập nhật tiến độ; làm quiz và xem kết quả; nhận task, nộp/sửa/xóa bài nộp và bình luận; xem đánh giá đã công bố và thông báo cá nhân.                                           |
+| Vai trò    | Khả năng chính                                                                                                                                                                                                                                                                                                                               |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Admin**  | Quản lý người dùng, vai trò và trạng thái tài khoản; quản lý đợt thực tập (xóa được đợt chưa có thành viên), thành viên và phân công Mentor; vận hành LMS với roadmap theo vị trí và thư viện tài liệu; danh sách người dùng phân trang phía server; quản lý tiêu chí đánh giá; duyệt yêu cầu vòng đời thực tập; tạo và quản lý thông báo.   |
+| **Mentor** | Theo dõi Intern phụ trách, lộ trình và kết quả quiz; chấm tay câu hỏi tự luận trong quiz và nhận/gửi thông báo với Intern; giao một task cho nhiều Intern theo chế độ làm chung hoặc làm độc lập, review bài nộp và trao đổi; lập/công bố đánh giá; gửi đề xuất gia hạn, dừng hoặc hoàn thành thực tập; xem lịch sử trạng thái và phân công. |
+| **Intern** | Tự đăng ký đợt thực tập; học theo roadmap theo vị trí, xem trước tài liệu ngay trong trang, cập nhật tiến độ; làm quiz (mỗi quiz một lần) và xem kết quả đã chấm; nhận task, nộp/sửa/xóa bài nộp và bình luận; xem đánh giá đã công bố và thông báo cá nhân.                                                                                 |
 
 ## Kiến trúc
 
@@ -63,7 +64,7 @@ flowchart LR
 
 | Lớp              | Công nghệ                                                         |
 | ---------------- | ----------------------------------------------------------------- |
-| Frontend         | Angular 22.1, TypeScript 6, RxJS 7, NG-ZORRO 22.1                 |
+| Frontend         | Angular 22.1, TypeScript 6, RxJS 7, NG-ZORRO 22.1, docx-preview   |
 | Backend          | Python 3.13+, FastAPI 0.141+, Uvicorn                             |
 | Data             | SQLAlchemy 2, Pydantic 2, PostgreSQL 16+, psycopg 3, Alembic      |
 | AI & tích hợp    | OpenAI-compatible API, Vercel AI Gateway, Gmail SMTP, Vercel Blob |
@@ -186,6 +187,7 @@ Tất cả endpoint nghiệp vụ dùng tiền tố `/api/v1`.
 | Profile       | `/profile`, `/profile/avatar`          | Hồ sơ và ảnh đại diện                   |
 | Dashboard     | `/dashboard`                           | Số liệu theo vai trò                    |
 | Users         | `/users`                               | Tài khoản, vai trò, trạng thái          |
+| Documents     | `/documents`                           | Thư viện tài liệu, tải lên, thay tệp    |
 | Internships   | `/internships`, `/internship-members`  | Đợt, thành viên, phân công và yêu cầu   |
 | Mentor        | `/mentor/*`                            | Intern phụ trách, đề xuất và lịch sử    |
 | Training      | `/training/*`                          | Roadmap, phase, nội dung, quiz, câu hỏi |
@@ -264,6 +266,7 @@ schema thực tế và không chạy seed trên production.
 - [Software Requirements Specification](docs/requirements/ITMS-SRS.md)
 - [Quy ước API và kiểm soát quyền](docs/s0-01-api-access-control.md)
 - [Tài liệu 9 tool của chatbot](docs/chatbot-tools.md)
+- [Giao task cho nhiều Intern (GROUP / INDIVIDUAL)](docs/task-assignment-modes.md)
 - [Sơ đồ cơ sở dữ liệu](docs/database/diagram.pdf)
 - [Quy ước đóng góp](CONTRIBUTING.md)
 
