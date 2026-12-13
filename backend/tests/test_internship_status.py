@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.db.session import get_session_factory
 from app.main import app
 from app.models.enums import InternshipMemberStatus, InternshipStatus, UserRole, UserStatus
-from app.models.internship import Internship, InternshipMember
+from app.models.internship import Internship, InternshipMember, InternshipRequest
 from app.models.user import User
 
 
@@ -18,7 +18,10 @@ def client() -> TestClient:
 
 
 @pytest.fixture
-def uc13_test_data() -> Generator[dict[str, User | Internship | InternshipMember]]:
+def uc13_test_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Generator[dict[str, User | Internship | InternshipMember]]:
+    monkeypatch.setattr("app.models.internship.internship_today", lambda: date(2026, 7, 1))
     factory = get_session_factory()
     session = factory()
 
@@ -163,10 +166,10 @@ def test_02_mentor_creates_terminate_proposal_success(
     assert data["requested_by"] == str(mentor_b.id)
 
 
-def test_03_mentor_creates_complete_proposal_success(
+def test_03_mentor_cannot_create_complete_proposal(
     client: TestClient, uc13_test_data: dict
 ) -> None:
-    """3. Mentor creates Complete proposal successfully."""
+    """Completion by end date no longer needs a new proposal."""
     mentor_a = uc13_test_data["mentor_a"]
     member_a = uc13_test_data["member_a"]
 
@@ -179,10 +182,52 @@ def test_03_mentor_creates_complete_proposal_success(
             "reason": "Đã hoàn thành xuất sắc tất cả task và roadmap",
         },
     )
-    assert resp.status_code == 201
-    data = resp.json()
-    assert data["type"] == "COMPLETE"
-    assert data["status"] == "PENDING"
+    assert resp.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("days_after_end", "member_status", "cohort_status"),
+    [(0, "ACTIVE", "ONGOING"), (1, "COMPLETED", "COMPLETED")],
+)
+def test_internship_ends_after_its_end_date(
+    client: TestClient,
+    uc13_test_data: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    days_after_end: int,
+    member_status: str,
+    cohort_status: str,
+) -> None:
+    cohort = uc13_test_data["internship"]
+    member_id = uc13_test_data["member_a"].id
+    mentor = {"X-User-Id": str(uc13_test_data["mentor_a"].id)}
+    with get_session_factory()() as session:
+        # Existing memberships without their own end date use the cohort's date.
+        session.get(InternshipMember, member_id).end_date = None
+        session.commit()
+    today = cohort.end_date + timedelta(days=days_after_end)
+    monkeypatch.setattr("app.models.internship.internship_today", lambda: today)
+
+    detail = client.get(f"/api/v1/internship-members/{member_id}", headers=mentor)
+    assert detail.status_code == 200
+    assert detail.json()["status"] == member_status
+    members = client.get("/api/v1/mentor/interns", headers=mentor, params={"status": member_status})
+    assert [item["id"] for item in members.json()] == [str(member_id)]
+    cohorts = client.get(
+        "/api/v1/internships",
+        headers=mentor,
+        params={"status": cohort_status, "search": cohort.name},
+    )
+    assert [(item["id"], item["status"]) for item in cohorts.json()] == [
+        (str(cohort.id), cohort_status)
+    ]
+
+    if days_after_end:
+        response = client.post(
+            "/api/v1/mentor/proposals",
+            headers=mentor,
+            json={"member_id": str(member_id), "type": "STOP", "reason": "Dừng trước hạn"},
+        )
+        assert response.status_code == 400
 
 
 def test_04_proposal_has_status_pending(client: TestClient, uc13_test_data: dict) -> None:
@@ -195,8 +240,8 @@ def test_04_proposal_has_status_pending(client: TestClient, uc13_test_data: dict
         headers={"X-User-Id": str(mentor_a.id)},
         json={
             "member_id": str(member_a.id),
-            "type": "COMPLETE",
-            "reason": "Hoàn thành giai đoạn",
+            "type": "STOP",
+            "reason": "Dừng thực tập trước hạn",
         },
     )
     assert resp.status_code == 201
@@ -320,7 +365,9 @@ def test_09_manager_views_pending_proposals(client: TestClient, uc13_test_data: 
     assert any(it["internship_member_id"] == str(member_a.id) for it in items)
 
 
-def test_10_manager_approves_extend_proposal(client: TestClient, uc13_test_data: dict) -> None:
+def test_10_manager_approves_extend_proposal(
+    client: TestClient, uc13_test_data: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """10. Manager approves Extend proposal -> updates InternshipMember status and end_date."""
     admin = uc13_test_data["admin"]
     mentor_a = uc13_test_data["mentor_a"]
@@ -354,6 +401,13 @@ def test_10_manager_approves_extend_proposal(client: TestClient, uc13_test_data:
         assert updated_member.status == InternshipMemberStatus.EXTENDED
         assert str(updated_member.end_date) == new_end_date
 
+    today = uc13_test_data["internship"].end_date + timedelta(days=1)
+    monkeypatch.setattr("app.models.internship.internship_today", lambda: today)
+    detail = client.get(
+        f"/api/v1/internship-members/{member_a.id}", headers={"X-User-Id": str(admin.id)}
+    )
+    assert detail.json()["status"] == "EXTENDED"
+
 
 def test_11_manager_approves_terminate_proposal(client: TestClient, uc13_test_data: dict) -> None:
     """11. Manager approves Terminate/Stop proposal -> updates member status to STOPPED."""
@@ -386,25 +440,28 @@ def test_11_manager_approves_terminate_proposal(client: TestClient, uc13_test_da
         assert updated_member.status == InternshipMemberStatus.STOPPED
 
 
-def test_12_manager_approves_complete_proposal(client: TestClient, uc13_test_data: dict) -> None:
-    """12. Manager approves Complete proposal -> updates InternshipMember status to COMPLETED."""
+@pytest.fixture
+def legacy_complete_request(uc13_test_data: dict) -> uuid.UUID:
+    with get_session_factory()() as session:
+        proposal = InternshipRequest(
+            internship_member_id=uc13_test_data["member_a"].id,
+            requested_by=uc13_test_data["mentor_a"].id,
+            type="COMPLETE",
+            reason="Đề xuất hoàn thành đã gửi trước khi thay đổi quy trình",
+        )
+        session.add(proposal)
+        session.commit()
+        return proposal.id
+
+
+def test_12_manager_approves_legacy_complete_proposal(
+    client: TestClient, uc13_test_data: dict, legacy_complete_request: uuid.UUID
+) -> None:
     admin = uc13_test_data["admin"]
-    mentor_a = uc13_test_data["mentor_a"]
     member_a = uc13_test_data["member_a"]
 
-    create_resp = client.post(
-        "/api/v1/mentor/proposals",
-        headers={"X-User-Id": str(mentor_a.id)},
-        json={
-            "member_id": str(member_a.id),
-            "type": "COMPLETE",
-            "reason": "Hoàn thành kỳ thực tập",
-        },
-    )
-    req_id = create_resp.json()["id"]
-
     review_resp = client.patch(
-        f"/api/v1/internships/requests/{req_id}/review",
+        f"/api/v1/internships/requests/{legacy_complete_request}/review",
         headers={"X-User-Id": str(admin.id)},
         json={"status": "APPROVED", "review_note": "Chúc mừng hoàn thành"},
     )
@@ -454,26 +511,15 @@ def test_13_manager_rejects_proposal(client: TestClient, uc13_test_data: dict) -
 
 
 def test_14_status_history_correctly_reflects_events(
-    client: TestClient, uc13_test_data: dict
+    client: TestClient, uc13_test_data: dict, legacy_complete_request: uuid.UUID
 ) -> None:
     """14. Status history correctly reflects initial state and proposals."""
     admin = uc13_test_data["admin"]
     mentor_a = uc13_test_data["mentor_a"]
     member_a = uc13_test_data["member_a"]
 
-    # Create proposal and approve it
-    create_resp = client.post(
-        "/api/v1/mentor/proposals",
-        headers={"X-User-Id": str(mentor_a.id)},
-        json={
-            "member_id": str(member_a.id),
-            "type": "COMPLETE",
-            "reason": "Đã làm tốt",
-        },
-    )
-    req_id = create_resp.json()["id"]
     client.patch(
-        f"/api/v1/internships/requests/{req_id}/review",
+        f"/api/v1/internships/requests/{legacy_complete_request}/review",
         headers={"X-User-Id": str(admin.id)},
         json={"status": "APPROVED", "review_note": "Duyệt kết thúc"},
     )
@@ -536,8 +582,8 @@ def test_16_unauthorized_user_cannot_review(client: TestClient, uc13_test_data: 
         headers={"X-User-Id": str(mentor_a.id)},
         json={
             "member_id": str(member_a.id),
-            "type": "COMPLETE",
-            "reason": "Hoàn thành",
+            "type": "STOP",
+            "reason": "Dừng trước hạn",
         },
     )
     req_id = create_resp.json()["id"]

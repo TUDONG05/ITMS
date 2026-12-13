@@ -13,8 +13,9 @@ from app.models.evaluation import Evaluation
 from app.models.exam import Quiz, QuizAttempt
 from app.models.internship import Internship, InternshipMember
 from app.models.roadmap import LearningContent, LearningProgress, Phase, Roadmap
-from app.models.task import Task
+from app.models.task import Task, TaskAssignee, task_status_for_members
 from app.models.user import User
+from app.services.learning import LearningService
 from app.services.notification import NotificationService
 
 MAX_TOOL_ROWS = 20
@@ -177,7 +178,7 @@ class AssistantToolService:
                     "intern_id": str(intern.id),
                     "full_name": intern.full_name,
                     "internship": internship.name,
-                    "member_status": member.status,
+                    "member_status": member.effective_status,
                 }
                 for intern, member, internship in rows
             ],
@@ -278,7 +279,7 @@ class AssistantToolService:
                     "mentor_id": str(mentor.id) if mentor is not None else None,
                     "mentor_name": mentor.full_name if mentor is not None else None,
                     "internship": internship.name,
-                    "member_status": member.status,
+                    "member_status": member.effective_status,
                 }
             )
             if len(assignments) >= limit:
@@ -286,21 +287,38 @@ class AssistantToolService:
 
         return {"assignments": assignments}
 
+    @staticmethod
+    def _task_recipients(db: Session, task: Task, member_ids: list) -> dict:
+        recipients = db.execute(
+            select(InternshipMember.intern_id, User.full_name)
+            .join(User, User.id == InternshipMember.intern_id)
+            .join(TaskAssignee, TaskAssignee.internship_member_id == InternshipMember.id)
+            .where(TaskAssignee.task_id == task.id, InternshipMember.id.in_(member_ids))
+            .order_by(InternshipMember.id)
+        ).all()
+        return {
+            "intern_id": str(recipients[0][0]) if recipients else None,
+            "intern_name": ", ".join(name for _, name in recipients),
+            "assignees": [
+                {"intern_id": str(intern_id), "intern_name": name} for intern_id, name in recipients
+            ],
+        }
+
     def get_tasks(self, db: Session, user: User, arguments: dict[str, Any]) -> dict:
         member_ids = self._member_ids(db, user, arguments)
         if not member_ids:
             return {"tasks": [], "total_count": 0, "returned_count": 0, "truncated": False}
-        query = (
-            select(Task, InternshipMember.intern_id, User.full_name)
-            .join(InternshipMember, InternshipMember.id == Task.internship_member_id)
-            .join(User, User.id == InternshipMember.intern_id)
-            .where(Task.internship_member_id.in_(member_ids))
+        status_column = (
+            task_status_for_members(member_ids) if user.role == UserRole.INTERN else Task.status
+        )
+        query = select(Task, status_column).where(
+            Task.assignees.any(TaskAssignee.internship_member_id.in_(member_ids))
         )
         status = str(arguments.get("status") or "").upper()
         if status:
             if status not in TASK_STATUSES:
                 raise ApiError(422, "INVALID_TOOL_ARGUMENT", "status task không hợp lệ.")
-            query = query.where(Task.status == status)
+            query = query.where(status_column == status)
         total_count = int(db.scalar(select(func.count()).select_from(query.subquery())) or 0)
         tasks = db.execute(
             query.order_by(Task.deadline.asc().nulls_last(), Task.created_at.desc()).limit(
@@ -314,14 +332,13 @@ class AssistantToolService:
             "tasks": [
                 {
                     "id": str(task.id),
-                    "intern_id": str(intern_id),
-                    "intern_name": intern_name,
+                    **self._task_recipients(db, task, member_ids),
                     "title": task.title,
-                    "status": task.status,
+                    "status": effective_status,
                     "priority": task.priority,
                     "deadline": task.deadline,
                 }
-                for task, intern_id, intern_name in tasks
+                for task, effective_status in tasks
             ],
         }
 
@@ -337,15 +354,13 @@ class AssistantToolService:
             }
         now = datetime.now(UTC)
         range_name = str(arguments.get("range") or "NEXT_7_DAYS").upper()
-        query = (
-            select(Task, InternshipMember.intern_id, User.full_name)
-            .join(InternshipMember, InternshipMember.id == Task.internship_member_id)
-            .join(User, User.id == InternshipMember.intern_id)
-            .where(
-                Task.internship_member_id.in_(member_ids),
-                Task.deadline.is_not(None),
-                Task.status.not_in(("COMPLETED", "CANCELLED")),
-            )
+        status_column = (
+            task_status_for_members(member_ids) if user.role == UserRole.INTERN else Task.status
+        )
+        query = select(Task, status_column).where(
+            Task.assignees.any(TaskAssignee.internship_member_id.in_(member_ids)),
+            Task.deadline.is_not(None),
+            status_column.not_in(("COMPLETED", "CANCELLED")),
         )
         if range_name == "OVERDUE":
             query = query.where(Task.deadline < now)
@@ -372,16 +387,15 @@ class AssistantToolService:
             "deadlines": [
                 {
                     "task_id": str(task.id),
-                    "intern_id": str(intern_id),
-                    "intern_name": intern_name,
+                    **self._task_recipients(db, task, member_ids),
                     "title": task.title,
                     "deadline": task.deadline,
-                    "status": task.status,
+                    "status": effective_status,
                     "deadline_state": "OVERDUE"
                     if task.deadline and task.deadline < now
                     else "UPCOMING",
                 }
-                for task, intern_id, intern_name in tasks
+                for task, effective_status in tasks
             ],
         }
 
@@ -398,7 +412,14 @@ class AssistantToolService:
                 continue
             if member.roadmap_id is None:
                 continue
-            roadmap = db.get(Roadmap, member.roadmap_id)
+            try:
+                roadmap = (
+                    LearningService.validate_member_roadmap(db, member)
+                    if user.role == UserRole.INTERN
+                    else db.get(Roadmap, member.roadmap_id)
+                )
+            except ApiError:
+                continue
             if roadmap is None or (user.role == UserRole.INTERN and roadmap.status != "ACTIVE"):
                 continue
             phase_rows = list(
@@ -454,7 +475,15 @@ class AssistantToolService:
             if member.roadmap_id is None:
                 summaries.append({"intern_id": str(member.intern_id), "roadmap_assigned": False})
                 continue
-            roadmap = db.get(Roadmap, member.roadmap_id)
+            try:
+                roadmap = (
+                    LearningService.validate_member_roadmap(db, member)
+                    if user.role == UserRole.INTERN
+                    else db.get(Roadmap, member.roadmap_id)
+                )
+            except ApiError:
+                summaries.append({"intern_id": str(member.intern_id), "roadmap_assigned": False})
+                continue
             if roadmap is None or (user.role == UserRole.INTERN and roadmap.status != "ACTIVE"):
                 continue
             content_ids = list(
@@ -570,7 +599,9 @@ class AssistantToolService:
                     "total_score": float(item.total_score)
                     if item.total_score is not None
                     else None,
-                    "comment": _bounded_text(item.comment),
+                    "comment": None
+                    if item.evaluation_type == "FINAL"
+                    else _bounded_text(item.comment),
                     "published_at": item.published_at,
                 }
                 for item, intern_id, intern_name in rows

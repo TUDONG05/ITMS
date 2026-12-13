@@ -21,6 +21,8 @@ import {
   EvaluationCriterion,
   EvaluationService,
 } from '../../core/api/evaluation.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn } from '../../core/export/excel-export';
 
 interface CriterionForm {
   name: string;
@@ -43,6 +45,7 @@ const EMPTY_FORM: CriterionForm = {
   selector: 'app-evaluation-criteria',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     FormsModule,
     NzAlertModule,
     NzButtonModule,
@@ -62,6 +65,17 @@ const EMPTY_FORM: CriterionForm = {
   styleUrl: './evaluation-criteria.component.scss',
 })
 export class EvaluationCriteriaComponent implements OnInit {
+  protected readonly criterionExcelColumns: readonly ExcelColumn<EvaluationCriterion>[] = [
+    { header: 'Tiêu chí', value: (row) => row.name },
+    { header: 'Mô tả', value: (row) => row.description },
+    { header: 'Thang điểm tối đa', value: (row) => row.max_score },
+    { header: 'Trọng số (%)', value: (row) => row.weight },
+    {
+      header: 'Trạng thái',
+      value: (row) => (row.status === 'ACTIVE' ? 'Đang áp dụng' : 'Ngừng áp dụng'),
+    },
+  ];
+
   private readonly evaluationService = inject(EvaluationService);
   private readonly message = inject(NzMessageService);
 

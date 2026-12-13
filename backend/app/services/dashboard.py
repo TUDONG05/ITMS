@@ -3,15 +3,22 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func
+from sqlalchemy import and_, func
 from sqlalchemy.orm import Query, Session
 
-from app.models.enums import InternshipMemberStatus, InternshipStatus, UserRole, UserStatus
+from app.models.document import DOCUMENT_FILE_FORMATS, Document
+from app.models.enums import InternshipStatus, UserRole, UserStatus
 from app.models.evaluation import Evaluation
-from app.models.exam import QuizAttempt
-from app.models.internship import Internship, InternshipMember, InternshipRequest
-from app.models.roadmap import LearningProgress
-from app.models.task import Task
+from app.models.exam import Quiz, QuizAttempt
+from app.models.internship import (
+    ACTIVE_MEMBER_STATUSES,
+    Internship,
+    InternshipApplication,
+    InternshipMember,
+    InternshipRoadmap,
+)
+from app.models.roadmap import LearningContent, LearningProgress, Phase, Roadmap
+from app.models.task import Task, TaskAssignee, task_status_for_members
 from app.models.user import User
 from app.schemas.dashboard import (
     DashboardMetricRead,
@@ -22,7 +29,6 @@ from app.schemas.dashboard import (
 )
 
 OPEN_TASK_STATUSES = ("TODO", "SUBMITTED", "REVISION_REQUIRED")
-ACTIVE_MEMBER_STATUSES = (InternshipMemberStatus.ACTIVE, InternshipMemberStatus.EXTENDED)
 
 
 class DashboardService:
@@ -53,7 +59,9 @@ class DashboardService:
             InternshipMember.internship_id.in_(internships.with_entities(Internship.id))
         )
         member_ids = members.with_entities(InternshipMember.id)
-        active_members = members.filter(InternshipMember.status.in_(ACTIVE_MEMBER_STATUSES))
+        active_members = members.filter(
+            InternshipMember.effective_status.in_(ACTIVE_MEMBER_STATUSES)
+        )
         tasks = DashboardService._tasks(db, member_ids)
         metrics = [
             DashboardMetricRead(
@@ -74,18 +82,30 @@ class DashboardService:
                 key="ongoing_internships",
                 label="Đợt thực tập đang diễn ra",
                 value=internships.filter(
-                    Internship.status.in_((InternshipStatus.OPEN, InternshipStatus.ONGOING))
+                    Internship.effective_status.in_(
+                        (InternshipStatus.OPEN, InternshipStatus.ONGOING)
+                    )
                 ).count(),
             ),
             DashboardMetricRead(
                 key="pending_requests",
-                label="Yêu cầu chờ duyệt",
-                value=db.query(InternshipRequest)
+                label="Đơn đăng ký chờ duyệt",
+                value=db.query(InternshipApplication)
                 .filter(
-                    InternshipRequest.internship_member_id.in_(member_ids),
-                    InternshipRequest.status == "PENDING",
+                    InternshipApplication.internship_id.in_(
+                        internships.with_entities(Internship.id)
+                    ),
+                    InternshipApplication.status == "PENDING",
                 )
                 .count(),
+            ),
+            DashboardMetricRead(
+                key="total_roadmaps", label="Lộ trình", value=db.query(Roadmap).count()
+            ),
+            DashboardMetricRead(
+                key="total_documents",
+                label="Số lượng tài liệu",
+                value=db.query(Document).filter(Document.format.in_(DOCUMENT_FILE_FORMATS)).count(),
             ),
             DashboardMetricRead(key="total_tasks", label="Tổng task", value=tasks.count()),
             DashboardMetricRead(
@@ -110,7 +130,9 @@ class DashboardService:
     @staticmethod
     def _build_mentor(db: Session, members: Query[InternshipMember]) -> DashboardRead:
         member_ids = members.with_entities(InternshipMember.id)
-        active_members = members.filter(InternshipMember.status.in_(ACTIVE_MEMBER_STATUSES))
+        active_members = members.filter(
+            InternshipMember.effective_status.in_(ACTIVE_MEMBER_STATUSES)
+        )
         tasks = DashboardService._tasks(db, member_ids)
         metrics = [
             DashboardMetricRead(
@@ -121,6 +143,17 @@ class DashboardService:
                 key="pending_reviews",
                 label="Bài nộp chờ review",
                 value=tasks.filter(Task.status == "SUBMITTED").count(),
+            ),
+            DashboardMetricRead(
+                key="pending_quiz_gradings",
+                label="Bài kiểm tra chờ chấm",
+                value=db.query(QuizAttempt)
+                .filter(
+                    QuizAttempt.internship_member_id.in_(member_ids),
+                    QuizAttempt.submitted_at.is_not(None),
+                    QuizAttempt.grading_status == "PENDING_GRADING",
+                )
+                .count(),
             ),
             DashboardMetricRead(
                 key="draft_evaluations",
@@ -143,12 +176,27 @@ class DashboardService:
     @staticmethod
     def _build_intern(db: Session, members: Query[InternshipMember]) -> DashboardRead:
         member_ids = members.with_entities(InternshipMember.id)
-        active_members = members.filter(InternshipMember.status.in_(ACTIVE_MEMBER_STATUSES))
-        tasks = DashboardService._tasks(db, member_ids)
+        active_members = members.filter(
+            InternshipMember.effective_status.in_(ACTIVE_MEMBER_STATUSES)
+        )
+        # Tasks of closed internships stay in the task history, not in the live overview.
+        active_member_ids = active_members.with_entities(InternshipMember.id)
+        tasks = DashboardService._tasks(db, active_member_ids)
+        status_column = task_status_for_members(active_member_ids)
+        completed_quizzes = DashboardService._current_roadmap_rows(
+            db.query(QuizAttempt).join(Quiz, Quiz.id == QuizAttempt.quiz_id),
+            Quiz.phase_id,
+            QuizAttempt.internship_member_id,
+        ).filter(
+            QuizAttempt.internship_member_id.in_(member_ids),
+            QuizAttempt.submitted_at.is_not(None),
+        )
         latest_score = (
             db.query(Evaluation.total_score)
             .filter(
-                Evaluation.internship_member_id.in_(member_ids), Evaluation.status == "PUBLISHED"
+                Evaluation.internship_member_id.in_(member_ids),
+                Evaluation.status == "PUBLISHED",
+                Evaluation.total_score.is_not(None),
             )
             .order_by(Evaluation.published_at.desc())
             .first()
@@ -163,22 +211,17 @@ class DashboardService:
             DashboardMetricRead(
                 key="unsubmitted_tasks",
                 label="Task chưa nộp",
-                value=tasks.filter(Task.status == "TODO").count(),
+                value=tasks.filter(status_column == "TODO").count(),
             ),
             DashboardMetricRead(
                 key="tasks_needing_action",
                 label="Task cần xử lý",
-                value=tasks.filter(Task.status.in_(("SUBMITTED", "REVISION_REQUIRED"))).count(),
+                value=tasks.filter(status_column.in_(("SUBMITTED", "REVISION_REQUIRED"))).count(),
             ),
             DashboardMetricRead(
                 key="completed_quizzes",
                 label="Quiz đã hoàn thành",
-                value=db.query(QuizAttempt)
-                .filter(
-                    QuizAttempt.internship_member_id.in_(member_ids),
-                    QuizAttempt.submitted_at.is_not(None),
-                )
-                .count(),
+                value=completed_quizzes.count(),
             ),
             DashboardMetricRead(
                 key="latest_evaluation_score",
@@ -191,9 +234,9 @@ class DashboardService:
         return DashboardRead(
             role=UserRole.INTERN,
             metrics=metrics,
-            task_breakdown=DashboardService._task_breakdown(tasks),
-            progress=DashboardService._progress(db, member_ids),
-            recent_items=DashboardService._recent_tasks(tasks),
+            task_breakdown=DashboardService._task_breakdown(tasks, status_column),
+            progress=DashboardService._progress(db, member_ids, current_roadmap_only=True),
+            recent_items=DashboardService._recent_tasks(tasks, status_column),
         )
 
     @staticmethod
@@ -208,19 +251,23 @@ class DashboardService:
 
     @staticmethod
     def _tasks(db: Session, member_ids) -> Query[Task]:
-        return db.query(Task).filter(Task.internship_member_id.in_(member_ids))
+        return db.query(Task).filter(
+            Task.assignees.any(TaskAssignee.internship_member_id.in_(member_ids))
+        )
 
     @staticmethod
-    def _task_breakdown(tasks: Query[Task]) -> DashboardTaskBreakdownRead:
+    def _task_breakdown(
+        tasks: Query[Task], status_column=Task.status
+    ) -> DashboardTaskBreakdownRead:
         statuses = ("TODO", "SUBMITTED", "REVISION_REQUIRED", "COMPLETED")
         counts = {status: 0 for status in statuses}
-        for status, count in tasks.with_entities(Task.status, func.count(Task.id)).group_by(
-            Task.status
+        for status, count in tasks.with_entities(status_column, func.count(Task.id)).group_by(
+            status_column
         ):
             if status in counts:
                 counts[status] = count
         overdue = tasks.filter(
-            Task.status.in_(OPEN_TASK_STATUSES),
+            status_column.in_(OPEN_TASK_STATUSES),
             Task.deadline.is_not(None),
             Task.deadline < datetime.now(UTC),
         ).count()
@@ -233,10 +280,40 @@ class DashboardService:
         )
 
     @staticmethod
-    def _progress(db: Session, member_ids) -> DashboardProgressRead | None:
+    def _current_roadmap_rows(query: Query, phase_id_column, member_id_column) -> Query:
+        return (
+            query.join(Phase, Phase.id == phase_id_column)
+            .join(InternshipMember, InternshipMember.id == member_id_column)
+            .join(Roadmap, Roadmap.id == Phase.roadmap_id)
+            .join(
+                InternshipRoadmap,
+                and_(
+                    InternshipRoadmap.internship_id == InternshipMember.internship_id,
+                    InternshipRoadmap.position == InternshipMember.position,
+                    InternshipRoadmap.roadmap_id == Roadmap.id,
+                ),
+            )
+            .filter(
+                Roadmap.id == InternshipMember.roadmap_id,
+                Roadmap.position == InternshipMember.position,
+                Roadmap.status == "ACTIVE",
+                InternshipMember.status.in_(ACTIVE_MEMBER_STATUSES),
+            )
+        )
+
+    @staticmethod
+    def _progress(
+        db: Session, member_ids, *, current_roadmap_only: bool = False
+    ) -> DashboardProgressRead | None:
         progress = db.query(LearningProgress).filter(
             LearningProgress.internship_member_id.in_(member_ids)
         )
+        if current_roadmap_only:
+            progress = DashboardService._current_roadmap_rows(
+                progress.join(LearningContent, LearningContent.id == LearningProgress.content_id),
+                LearningContent.phase_id,
+                LearningProgress.internship_member_id,
+            )
         total = progress.count()
         if total == 0:
             return None
@@ -248,16 +325,21 @@ class DashboardService:
         )
 
     @staticmethod
-    def _recent_tasks(tasks: Query[Task]) -> list[DashboardRecentItemRead]:
+    def _recent_tasks(
+        tasks: Query[Task], status_column=Task.status
+    ) -> list[DashboardRecentItemRead]:
         rows = (
-            tasks.order_by(Task.deadline.asc().nulls_last(), Task.created_at.desc()).limit(5).all()
+            tasks.with_entities(Task, status_column)
+            .order_by(Task.deadline.asc().nulls_last(), Task.created_at.desc())
+            .limit(5)
+            .all()
         )
         return [
             DashboardRecentItemRead(
                 title=task.title,
                 subtitle=f"Ưu tiên: {task.priority}" if task.priority else None,
-                status=task.status,
+                status=effective_status,
                 due_at=task.deadline,
             )
-            for task in rows
+            for task, effective_status in rows
         ]

@@ -29,7 +29,9 @@ import { NzTagModule } from 'ng-zorro-antd/tag';
 
 import {
   AttemptResult,
+  AttemptSummary,
   AttemptStarted,
+  InternAttemptDetail,
   LearningContentDetail,
   LearningContentItem,
   LearningContentType,
@@ -42,6 +44,8 @@ import {
   QuizQuestion,
   QuizResults,
 } from '../../core/api/learning.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate, quizResultLabel } from '../../core/export/excel-export';
 
 export type LearningView = 'roadmap' | 'documents' | 'quizzes';
 
@@ -95,6 +99,7 @@ function apiMessage(err: unknown, fallback: string): string {
   selector: 'app-learning',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     DatePipe,
     FormsModule,
     NzButtonModule,
@@ -118,6 +123,35 @@ function apiMessage(err: unknown, fallback: string): string {
   styleUrl: './learning.component.scss',
 })
 export class LearningComponent implements OnInit {
+  protected readonly learningContentExcelColumns: readonly ExcelColumn<ContentRow>[] = [
+    { header: 'Nội dung', value: (row) => row.title },
+    { header: 'Giai đoạn', value: (row) => row.phase_name },
+    { header: 'Loại', value: (row) => this.typeLabel(row.type) },
+    { header: 'Trạng thái', value: (row) => this.statusLabel(row.status) },
+  ];
+
+  protected readonly learningQuizExcelColumns: readonly ExcelColumn<QuizRow>[] = [
+    { header: 'Bài kiểm tra', value: (row) => row.title },
+    { header: 'Giai đoạn', value: (row) => row.phase_name },
+    { header: 'Thời gian (phút)', value: (row) => row.duration_minutes },
+    { header: 'Điểm đạt', value: (row) => row.pass_score },
+    { header: 'Lượt đã làm', value: (row) => row.attempts_used },
+    { header: 'Số lượt tối đa', value: (row) => row.max_attempts },
+    { header: 'Điểm cao nhất', value: (row) => row.best_score },
+  ];
+
+  protected readonly attemptExcelColumns: readonly ExcelColumn<AttemptSummary>[] = [
+    { header: 'Lượt', value: (row) => row.attempt_no },
+    { header: 'Bắt đầu', value: (row) => excelDate(row.started_at) },
+    { header: 'Nộp bài', value: (row) => excelDate(row.submitted_at) },
+    { header: 'Điểm', value: (row) => row.score },
+    {
+      header: 'Kết quả',
+      value: (row) =>
+        row.grading_status === 'PENDING_GRADING' ? 'Chờ chấm' : quizResultLabel(row.passed),
+    },
+  ];
+
   private readonly learningService = inject(LearningService);
   private readonly message = inject(NzMessageService);
   private readonly modal = inject(NzModalService);
@@ -196,6 +230,8 @@ export class LearningComponent implements OnInit {
   protected readonly isResultsOpen = signal(false);
   protected readonly isResultsLoading = signal(false);
   protected readonly quizResults = signal<QuizResults | null>(null);
+  protected readonly isAttemptDetailLoading = signal(false);
+  protected readonly attemptDetail = signal<InternAttemptDetail | null>(null);
 
   private timerId: ReturnType<typeof setInterval> | null = null;
 
@@ -318,7 +354,15 @@ export class LearningComponent implements OnInit {
   }
 
   // ── Làm bài kiểm tra ──
+  protected isQuizDone(quiz: LearningQuizSummary): boolean {
+    return quiz.attempts_used >= quiz.max_attempts && !quiz.has_open_attempt;
+  }
+
   protected confirmStartQuiz(quiz: LearningQuizSummary): void {
+    if (this.isQuizDone(quiz)) {
+      this.message.info('Bạn đã làm bài kiểm tra này rồi.');
+      return;
+    }
     const remaining = Math.max(quiz.max_attempts - quiz.attempts_used, 0);
     this.modal.confirm({
       nzTitle: `Làm bài: ${quiz.title}`,
@@ -468,6 +512,7 @@ export class LearningComponent implements OnInit {
     this.isResultsOpen.set(true);
     this.isResultsLoading.set(true);
     this.quizResults.set(null);
+    this.attemptDetail.set(null);
     this.learningService.getQuizResults(quiz.id).subscribe({
       next: (data) => {
         this.quizResults.set(data);
@@ -481,8 +526,28 @@ export class LearningComponent implements OnInit {
     });
   }
 
+  protected viewAttemptDetail(attemptId: string): void {
+    this.isAttemptDetailLoading.set(true);
+    this.attemptDetail.set(null);
+    this.learningService.getAttemptDetail(attemptId).subscribe({
+      next: (detail) => {
+        this.attemptDetail.set(detail);
+        this.isAttemptDetailLoading.set(false);
+      },
+      error: (err) => {
+        this.isAttemptDetailLoading.set(false);
+        this.message.error(apiMessage(err, 'Không tải được chi tiết lượt làm bài.'));
+      },
+    });
+  }
+
+  protected backToAttemptList(): void {
+    this.attemptDetail.set(null);
+  }
+
   protected closeResults(): void {
     this.isResultsOpen.set(false);
     this.quizResults.set(null);
+    this.attemptDetail.set(null);
   }
 }

@@ -1,5 +1,7 @@
+import { NzPaginationModule } from 'ng-zorro-antd/pagination';
+import { Subscription, map } from 'rxjs';
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
@@ -24,11 +26,14 @@ import {
   UserRole,
   UserStatus,
 } from '../../core/api/user-management.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, loadExportPages } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-user-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -40,6 +45,7 @@ import {
     NzInputModule,
     NzModalModule,
     NzPopconfirmModule,
+    NzPaginationModule,
     NzSelectModule,
     NzSpinModule,
     NzTableModule,
@@ -73,7 +79,7 @@ import {
 
           <nz-select
             [(ngModel)]="filterRole"
-            (ngModelChange)="loadUsers()"
+            (ngModelChange)="resetPage()"
             nzPlaceHolder="Lọc theo vai trò"
             nzAllowClear
             class="filter-select"
@@ -85,7 +91,7 @@ import {
 
           <nz-select
             [(ngModel)]="filterStatus"
-            (ngModelChange)="loadUsers()"
+            (ngModelChange)="resetPage()"
             nzPlaceHolder="Lọc theo trạng thái"
             nzAllowClear
             class="filter-select"
@@ -97,13 +103,19 @@ import {
         </div>
         <nz-spin [nzSpinning]="loading()">
           <!-- 1. BẢNG DỮ LIỆU HIỂN THỊ TRÊN DESKTOP (Màn hình > 768px) -->
+          <app-excel-export-button
+            fileName="nguoi-dung"
+            sheetName="Người dùng"
+            [columns]="userExcelColumns"
+            [loadRows]="loadUsersForExcel"
+            [disabled]="loading() || !total()"
+          />
           <div class="desktop-view">
             <nz-table
               #userTable
               [nzData]="users()"
-              [nzPageSize]="10"
-              [nzShowSizeChanger]="true"
-              [nzPageSizeOptions]="[10, 20, 50]"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
               [nzScroll]="{ x: '800px' }"
             >
               <thead>
@@ -280,6 +292,15 @@ import {
               </div>
             }
           </div>
+          <nz-pagination
+            [nzPageIndex]="page"
+            [nzPageSize]="pageSize"
+            [nzTotal]="total()"
+            [nzShowSizeChanger]="true"
+            [nzPageSizeOptions]="[10, 20, 50]"
+            (nzPageIndexChange)="changePage($event)"
+            (nzPageSizeChange)="changePageSize($event)"
+          />
         </nz-spin>
       </nz-card>
 
@@ -514,6 +535,7 @@ import {
         .filter-select {
           width: 100% !important;
           max-width: 100%;
+          min-width: 0;
         }
       }
 
@@ -680,6 +702,23 @@ import {
   `,
 })
 export class UserManagementComponent implements OnInit {
+  protected readonly userExcelColumns: readonly ExcelColumn<User>[] = [
+    { header: 'Họ tên', value: (row) => row.full_name },
+    { header: 'Email', value: (row) => row.email },
+    { header: 'Số điện thoại', value: (row) => row.phone },
+    { header: 'Vai trò', value: (row) => this.roleLabel(row.role) },
+    { header: 'Trạng thái', value: (row) => this.statusLabel(row.status) },
+  ];
+
+  protected readonly loadUsersForExcel = () => {
+    const filters = this.userFilters();
+    return loadExportPages((skip, limit) =>
+      this.userSvc
+        .getUserPage({ ...filters, skip, limit })
+        .pipe(map(({ users, total }) => ({ items: users, total }))),
+    );
+  };
+
   private readonly userSvc = inject(UserManagementService);
   private readonly message = inject(NzMessageService);
   private readonly fb = inject(FormBuilder);
@@ -689,6 +728,7 @@ export class UserManagementComponent implements OnInit {
   submitting = signal(false);
 
   searchText = '';
+  @Input() initialRole: UserRole | null = null;
   filterRole: UserRole | null = null;
   filterStatus: UserStatus | null = null;
 
@@ -711,20 +751,50 @@ export class UserManagementComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    this.filterRole = this.initialRole;
     this.loadUsers();
   }
 
+  protected page = 1;
+  protected pageSize = 10;
+  protected readonly total = signal(0);
+  private pageRequest?: Subscription;
+
+  protected resetPage(): void {
+    this.page = 1;
+    this.loadUsers();
+  }
+
+  protected changePage(page: number): void {
+    if (this.page === page) return;
+    this.page = page;
+    this.loadUsers();
+  }
+
+  protected changePageSize(size: number): void {
+    if (this.pageSize === size) return;
+    this.pageSize = size;
+    this.resetPage();
+  }
+
   loadUsers(): void {
+    this.pageRequest?.unsubscribe();
     this.loading.set(true);
-    this.userSvc
-      .getUsers({
-        role: this.filterRole ?? undefined,
-        status: this.filterStatus ?? undefined,
-        search: this.searchText.trim() || undefined,
+    this.pageRequest = this.userSvc
+      .getUserPage({
+        ...this.userFilters(),
+        skip: (this.page - 1) * this.pageSize,
+        limit: this.pageSize,
       })
       .subscribe({
-        next: (data) => {
-          this.users.set(data);
+        next: ({ users, total }) => {
+          this.total.set(total);
+          const lastPage = Math.max(1, Math.ceil(total / this.pageSize));
+          if (this.page > lastPage) {
+            this.changePage(lastPage);
+            return;
+          }
+          this.users.set(users);
           this.loading.set(false);
         },
         error: () => {
@@ -734,9 +804,17 @@ export class UserManagementComponent implements OnInit {
       });
   }
 
+  private userFilters() {
+    return {
+      role: this.filterRole ?? undefined,
+      status: this.filterStatus ?? undefined,
+      search: this.searchText.trim() || undefined,
+    };
+  }
+
   onSearch(text: string): void {
     this.searchText = text;
-    this.loadUsers();
+    this.resetPage();
   }
 
   // ---- Create ----

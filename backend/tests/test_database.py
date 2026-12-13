@@ -27,6 +27,7 @@ def test_all_entities_registered():
         "cau_hoi",
         "lan_lam_bai",
         "cong_viec",
+        "phan_cong_cong_viec",
         "bai_nop_cong_viec",
         "binh_luan_cong_viec",
         "tieu_chi_danh_gia",
@@ -36,9 +37,13 @@ def test_all_entities_registered():
         "hoi_thoai_ai",
         "tin_nhan_ai",
         "phien_dang_nhap",
+        "don_dang_ky_thuc_tap",
+        "tai_lieu",
+        "tai_lieu_noi_dung_dao_tao",
+        "lo_trinh_thuc_tap",
     }
     actual_tables = set(Base.metadata.tables.keys())
-    assert len(actual_tables) == 21
+    assert len(actual_tables) == len(expected_tables)
     assert actual_tables == expected_tables
 
 

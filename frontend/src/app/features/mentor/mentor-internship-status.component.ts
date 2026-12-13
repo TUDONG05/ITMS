@@ -37,11 +37,14 @@ import {
   MentorInternListItem,
   MentorService,
 } from '../../core/api/mentor.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-mentor-internship-status',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     NzAlertModule,
@@ -123,7 +126,7 @@ import {
               <span nz-icon nzType="flag"></span>
             </div>
             <div class="metric-info">
-              <span class="metric-label">Đã hoàn thành</span>
+              <span class="metric-label">Đã kết thúc</span>
               <strong class="metric-value">{{ completedInternsCount() }}</strong>
             </div>
           </div>
@@ -158,12 +161,18 @@ import {
                   <nz-option nzValue="ACTIVE" nzLabel="Đang thực tập (ACTIVE)"></nz-option>
                   <nz-option nzValue="EXTENDED" nzLabel="Đã gia hạn (EXTENDED)"></nz-option>
                   <nz-option nzValue="STOPPED" nzLabel="Đã dừng (STOPPED)"></nz-option>
-                  <nz-option nzValue="COMPLETED" nzLabel="Đã hoàn thành (COMPLETED)"></nz-option>
+                  <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
                 </nz-select>
               </div>
             </div>
 
             <!-- INTERN TABLE -->
+            <app-excel-export-button
+              fileName="trang-thai-thuc-tap"
+              sheetName="Trạng thái thực tập"
+              [columns]="internExcelColumns"
+              [rows]="filteredInterns()"
+            />
             <nz-table
               #internTable
               [nzData]="filteredInterns()"
@@ -271,6 +280,12 @@ import {
               </nz-select>
             </div>
 
+            <app-excel-export-button
+              fileName="de-xuat-cua-mentor"
+              sheetName="Đề xuất của Mentor"
+              [columns]="proposalExcelColumns"
+              [rows]="filteredProposals()"
+            />
             <nz-table
               #proposalTable
               class="responsive-card-table"
@@ -404,10 +419,6 @@ import {
                       [nzDisabled]="hasPendingExtendProposal(intern.id)"
                     ></nz-option>
                     <nz-option nzValue="STOP" nzLabel="Dừng thực tập (Hủy / Thôi việc)"></nz-option>
-                    <nz-option
-                      nzValue="COMPLETE"
-                      nzLabel="Kết thúc thực tập (Hoàn thành)"
-                    ></nz-option>
                   </nz-select>
                 </nz-form-control>
               </nz-form-item>
@@ -850,12 +861,27 @@ import {
 
         .filter-inputs {
           flex-direction: column;
+          min-width: 0;
+          width: 100%;
         }
 
         .search-input,
         .status-select {
           max-width: 100%;
           width: 100%;
+          min-width: 0;
+        }
+
+        .timeline-header,
+        .status-transition {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+
+        .modal-intern-header > div,
+        .user-meta {
+          min-width: 0;
+          overflow-wrap: anywhere;
         }
 
         .action-buttons {
@@ -889,6 +915,25 @@ import {
   ],
 })
 export class MentorInternshipStatusComponent implements OnInit {
+  protected readonly internExcelColumns: readonly ExcelColumn<MentorInternListItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Email', value: (row) => row.intern_email },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Ngày bắt đầu', value: (row) => excelDate(row.start_date) },
+    { header: 'Ngày kết thúc', value: (row) => excelDate(row.end_date) },
+    { header: 'Trạng thái', value: (row) => this.getStatusLabel(row.status) },
+  ];
+
+  protected readonly proposalExcelColumns: readonly ExcelColumn<InternshipProposalItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name ?? row.intern_email },
+    { header: 'Loại đề xuất', value: (row) => this.getProposalTypeLabel(row.type) },
+    { header: 'Ngày kết thúc mới', value: (row) => excelDate(row.requested_end_date) },
+    { header: 'Lý do đề xuất', value: (row) => row.reason },
+    { header: 'Trạng thái', value: (row) => this.getReviewStatusLabel(row.status) },
+    { header: 'Ngày tạo', value: (row) => excelDate(row.created_at) },
+    { header: 'Phản hồi quản trị', value: (row) => row.review_note },
+  ];
+
   private readonly mentorService = inject(MentorService);
   private readonly message = inject(NzMessageService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -910,7 +955,7 @@ export class MentorInternshipStatusComponent implements OnInit {
   // Selected intern & Modal state
   readonly selectedIntern = signal<MentorInternListItem | null>(null);
   isModalVisible = false;
-  proposalType: 'EXTEND' | 'STOP' | 'COMPLETE' = 'EXTEND';
+  proposalType: 'EXTEND' | 'STOP' = 'EXTEND';
   proposalEndDate: Date | null = null;
   proposalReason = '';
 
@@ -1034,7 +1079,7 @@ export class MentorInternshipStatusComponent implements OnInit {
 
   getProposalDisabledTooltip(intern: MentorInternListItem): string {
     if (intern.status === 'COMPLETED') {
-      return 'Thực tập sinh đã hoàn thành kỳ thực tập';
+      return 'Kỳ thực tập đã kết thúc';
     }
     if (intern.status === 'STOPPED') {
       return 'Thực tập sinh đã dừng thực tập';
@@ -1047,9 +1092,8 @@ export class MentorInternshipStatusComponent implements OnInit {
     this.proposalReason = '';
     this.proposalEndDate = null;
 
-    // If intern has pending extend proposal, default to STOP or COMPLETE
     if (this.hasPendingExtendProposal(intern.id)) {
-      this.proposalType = 'COMPLETE';
+      this.proposalType = 'STOP';
     } else {
       this.proposalType = 'EXTEND';
       // Default end date + 30 days
@@ -1200,7 +1244,7 @@ export class MentorInternshipStatusComponent implements OnInit {
       case 'EXTENDED':
         return 'Đã gia hạn';
       case 'COMPLETED':
-        return 'Đã hoàn thành';
+        return 'Đã kết thúc';
       case 'STOPPED':
         return 'Đã dừng';
       default:

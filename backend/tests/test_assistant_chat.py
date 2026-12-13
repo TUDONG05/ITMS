@@ -15,10 +15,10 @@ from app.models.enums import InternshipMemberStatus, InternshipStatus, UserRole,
 from app.models.evaluation import Evaluation
 from app.models.exam import Quiz, QuizAttempt
 from app.models.interaction import Notification, NotificationRead
-from app.models.internship import Internship, InternshipMember
+from app.models.internship import Internship, InternshipMember, InternshipRoadmap
 from app.models.knowledge import AIConversation, AIMessage
 from app.models.roadmap import LearningContent, LearningProgress, Phase, Roadmap
-from app.models.task import Task
+from app.models.task import Task, TaskAssignee
 from app.models.user import User
 from app.services.assistant import SYSTEM_PROMPT, AssistantService
 from app.services.assistant_tools import (
@@ -81,11 +81,15 @@ def assistant_data() -> Generator[dict[str, object]]:
     session.flush()
     roadmap = Roadmap(
         name=f"AI Roadmap {suffix}",
+        position="AI",
         status="ACTIVE",
         created_by=admin.id,
     )
     session.add(roadmap)
     session.flush()
+    session.add(
+        InternshipRoadmap(internship_id=internship.id, position="AI", roadmap_id=roadmap.id)
+    )
     phase = Phase(roadmap_id=roadmap.id, name="AI Phase", order_no=1)
     session.add(phase)
     session.flush()
@@ -112,6 +116,7 @@ def assistant_data() -> Generator[dict[str, object]]:
         intern_id=intern_a.id,
         mentor_id=mentor.id,
         roadmap_id=roadmap.id,
+        position="AI",
         status=InternshipMemberStatus.ACTIVE,
     )
     member_b = InternshipMember(
@@ -130,14 +135,14 @@ def assistant_data() -> Generator[dict[str, object]]:
     )
     session.add(progress)
     own_task = Task(
-        internship_member_id=member_a.id,
+        assignees=[TaskAssignee(internship_member_id=member_a.id)],
         created_by=mentor.id,
         title="Task visible to intern A",
         status="TODO",
         deadline=datetime.now(UTC) + timedelta(days=2),
     )
     foreign_task = Task(
-        internship_member_id=member_b.id,
+        assignees=[TaskAssignee(internship_member_id=member_b.id)],
         created_by=mentor_b.id,
         title="Secret task of intern B",
         status="TODO",
@@ -214,9 +219,9 @@ def assistant_data() -> Generator[dict[str, object]]:
     session.query(LearningProgress).filter(
         LearningProgress.internship_member_id.in_([member_a.id, member_b.id])
     ).delete(synchronize_session=False)
-    session.query(Task).filter(Task.internship_member_id.in_([member_a.id, member_b.id])).delete(
-        synchronize_session=False
-    )
+    session.query(Task).filter(
+        Task.assignees.any(TaskAssignee.internship_member_id.in_([member_a.id, member_b.id]))
+    ).delete(synchronize_session=False)
     session.query(InternshipMember).filter(
         InternshipMember.id.in_([member_a.id, member_b.id])
     ).delete(synchronize_session=False)
@@ -640,7 +645,7 @@ def test_task_tool_reports_exact_total_when_rows_are_limited(
     session.add_all(
         [
             Task(
-                internship_member_id=member.id,
+                assignees=[TaskAssignee(internship_member_id=member.id)],
                 created_by=mentor.id,
                 title=f"Extra task {index}",
                 status="TODO",
@@ -671,6 +676,21 @@ def test_learning_progress_uses_partial_percentages(
     )
 
     assert result["progress"][0]["progress_percent"] == 50.0
+
+
+@pytest.mark.parametrize("position", [None, "BACKEND"])
+def test_intern_tools_hide_unclassified_or_wrong_position_roadmaps(
+    assistant_data: dict[str, object],
+    position: str | None,
+) -> None:
+    session = assistant_data["session"]
+    member = assistant_data["members"][0]
+    member.position = position
+    session.flush()
+    tools = AssistantToolService()
+    assert tools.get_roadmap(session, assistant_data["intern_a"], {})["roadmaps"] == []
+    summaries = tools.get_learning_progress(session, assistant_data["intern_a"], {})["progress"]
+    assert summaries[0]["roadmap_assigned"] is False
 
 
 def test_intern_cannot_read_inactive_roadmap(

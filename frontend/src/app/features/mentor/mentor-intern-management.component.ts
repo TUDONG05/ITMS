@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzAvatarModule } from 'ng-zorro-antd/avatar';
 import { NzBadgeModule } from 'ng-zorro-antd/badge';
@@ -22,6 +23,7 @@ import { NzEmptyModule } from 'ng-zorro-antd/empty';
 import { NzFormModule } from 'ng-zorro-antd/form';
 import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzInputModule } from 'ng-zorro-antd/input';
+import { NzInputNumberModule } from 'ng-zorro-antd/input-number';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzProgressModule } from 'ng-zorro-antd/progress';
@@ -32,7 +34,7 @@ import { NzTabsModule } from 'ng-zorro-antd/tabs';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzTimelineModule } from 'ng-zorro-antd/timeline';
 
-import { InternshipService } from '../../core/api/internship.service';
+import { InternshipService, internshipPositionLabel } from '../../core/api/internship.service';
 import {
   InternshipProposalCreatePayload,
   InternshipProposalItem,
@@ -40,14 +42,19 @@ import {
   MentorAssignmentHistoryItem,
   MentorInternDetail,
   MentorInternListItem,
-  MentorOverviewMetrics,
   MentorService,
+  PendingQuizGradingItem,
+  QuizAttemptGradingDetail,
+  QuizAttemptDetail,
 } from '../../core/api/mentor.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate, quizResultLabel } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-mentor-intern-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     NzAlertModule,
@@ -62,6 +69,7 @@ import {
     NzFormModule,
     NzIconModule,
     NzInputModule,
+    NzInputNumberModule,
     NzModalModule,
     NzProgressModule,
     NzSelectModule,
@@ -74,52 +82,12 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="mentor-management feature-page-layout">
-      <!-- HEADER & OVERVIEW CARDS -->
+      <!-- HEADER -->
       <div class="header-section feature-page-header">
         <div class="header-title">
           <h1 class="feature-page-title">Quản lý thực tập</h1>
         </div>
       </div>
-
-      <!-- METRIC KPI CARDS -->
-      <section class="metric-grid">
-        <nz-card class="metric-card" [nzBordered]="false">
-          <div class="metric-content">
-            <span nz-icon nzType="team" class="metric-icon metric-icon--blue"></span>
-            <div>
-              <p>Tổng thực tập sinh phụ trách</p>
-              <strong>{{ overview()?.total_interns ?? 0 }}</strong>
-            </div>
-          </div>
-        </nz-card>
-        <nz-card class="metric-card" [nzBordered]="false">
-          <div class="metric-content">
-            <span nz-icon nzType="check-square" class="metric-icon metric-icon--green"></span>
-            <div>
-              <p>Đang thực tập</p>
-              <strong>{{ overview()?.active_interns ?? 0 }}</strong>
-            </div>
-          </div>
-        </nz-card>
-        <nz-card class="metric-card" [nzBordered]="false">
-          <div class="metric-content">
-            <span nz-icon nzType="bar-chart" class="metric-icon metric-icon--purple"></span>
-            <div>
-              <p>Tiến độ trung bình</p>
-              <strong>{{ overview()?.avg_progress ?? 0 }}%</strong>
-            </div>
-          </div>
-        </nz-card>
-        <nz-card class="metric-card" [nzBordered]="false">
-          <div class="metric-content">
-            <span nz-icon nzType="form" class="metric-icon metric-icon--orange"></span>
-            <div>
-              <p>Quiz đã vượt qua</p>
-              <strong>{{ overview()?.total_quizzes_passed ?? 0 }}</strong>
-            </div>
-          </div>
-        </nz-card>
-      </section>
 
       <!-- FILTER TOOLBAR -->
       <nz-card class="filter-card" [nzBordered]="false">
@@ -146,7 +114,7 @@ import {
               <nz-option nzValue="" nzLabel="Tất cả trạng thái"></nz-option>
               <nz-option nzValue="ACTIVE" nzLabel="Đang thực tập (ACTIVE)"></nz-option>
               <nz-option nzValue="EXTENDED" nzLabel="Gia hạn (EXTENDED)"></nz-option>
-              <nz-option nzValue="COMPLETED" nzLabel="Hoàn thành (COMPLETED)"></nz-option>
+              <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
               <nz-option nzValue="STOPPED" nzLabel="Tạm dừng (STOPPED)"></nz-option>
             </nz-select>
           </div>
@@ -175,6 +143,14 @@ import {
             <button nz-button nzType="default" (click)="openAuditHistoryModal()">
               <span nz-icon nzType="audit"></span> Lịch sử phân công
             </button>
+            <button
+              nz-button
+              [nzType]="totalPendingQuizGradings() > 0 ? 'primary' : 'default'"
+              (click)="openPendingGradingsModal()"
+              title="Xem danh sách bài kiểm tra tự luận chờ chấm"
+            >
+              <span nz-icon nzType="edit"></span> Bài chờ chấm ({{ totalPendingQuizGradings() }})
+            </button>
           </div>
         </div>
       </nz-card>
@@ -183,6 +159,13 @@ import {
       <nz-card class="list-card" [nzBordered]="false">
         <nz-spin [nzSpinning]="loading()">
           <!-- DESKTOP TABLE (> 768px) -->
+          <app-excel-export-button
+            fileName="thuc-tap-sinh-phu-trach"
+            sheetName="Thực tập sinh phụ trách"
+            [columns]="internExcelColumns"
+            [rows]="interns()"
+            [disabled]="loading()"
+          />
           <div class="desktop-table">
             <nz-table
               #internTable
@@ -223,6 +206,7 @@ import {
                     </td>
                     <td>
                       <span class="batch-name">{{ item.internship_name }}</span>
+                      <div class="position-caption">{{ positionLabel(item.position) }}</div>
                     </td>
                     <td>
                       <div class="progress-cell">
@@ -240,6 +224,16 @@ import {
                     </td>
                     <td>
                       <nz-tag nzColor="blue"> {{ item.quizzes_passed }} Quiz đã đạt </nz-tag>
+                      @if ((item.pending_quiz_gradings ?? 0) > 0) {
+                        <nz-tag
+                          nzColor="warning"
+                          style="cursor: pointer"
+                          (click)="openPendingGradingsModal(item.id)"
+                          title="Nhấn để xem bài làm chờ chấm"
+                        >
+                          Chờ chấm: {{ item.pending_quiz_gradings }}
+                        </nz-tag>
+                      }
                     </td>
                     <td>
                       <nz-tag [nzColor]="getStatusTagColor(item.status)">
@@ -321,6 +315,10 @@ import {
 
                 <div class="card-mobile-body">
                   <div class="info-row">
+                    <span class="label">Vị trí thực tập:</span>
+                    <span class="value">{{ positionLabel(item.position) }}</span>
+                  </div>
+                  <div class="info-row">
                     <span class="label">Đợt thực tập:</span>
                     <span class="value">{{ item.internship_name }}</span>
                   </div>
@@ -342,6 +340,16 @@ import {
                     <span class="label">Quiz đã đạt:</span>
                     <span class="value">
                       <nz-tag nzColor="blue">{{ item.quizzes_passed }} bài</nz-tag>
+                      @if ((item.pending_quiz_gradings ?? 0) > 0) {
+                        <nz-tag
+                          nzColor="warning"
+                          style="cursor: pointer"
+                          (click)="openPendingGradingsModal(item.id)"
+                          title="Nhấn để xem bài làm chờ chấm"
+                        >
+                          Chờ chấm: {{ item.pending_quiz_gradings }}
+                        </nz-tag>
+                      }
                     </span>
                   </div>
                   <div class="info-row">
@@ -470,6 +478,10 @@ import {
                     <nz-card nzTitle="Thông tin thực tập" nzSize="small" class="detail-card">
                       <div class="key-value-list">
                         <div class="kv-item">
+                          <span class="kv-label">Vị trí thực tập:</span>
+                          <span class="kv-value">{{ positionLabel(d.position) }}</span>
+                        </div>
+                        <div class="kv-item">
                           <span class="kv-label">Đợt thực tập:</span>
                           <span class="kv-value">{{ d.internship.name }}</span>
                         </div>
@@ -554,6 +566,12 @@ import {
                   <div class="tab-pane">
                     @if (d.quiz_attempts && d.quiz_attempts.length > 0) {
                       <div class="table-responsive">
+                        <app-excel-export-button
+                          fileName="ket-qua-bai-kiem-tra"
+                          sheetName="Kết quả bài kiểm tra"
+                          [columns]="quizAttemptExcelColumns"
+                          [rows]="d.quiz_attempts"
+                        />
                         <nz-table
                           #quizTable
                           class="responsive-card-table responsive-card-table--compact"
@@ -568,6 +586,7 @@ import {
                               <th>Điểm</th>
                               <th>Kết quả</th>
                               <th>Thời gian</th>
+                              <th>Thao tác</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -578,15 +597,39 @@ import {
                                 </td>
                                 <td data-label="Lần làm">Lần {{ q.attempt_no }}</td>
                                 <td data-label="Điểm">
-                                  <strong>{{ q.score !== null ? q.score : '--' }}</strong>
+                                  <strong>{{
+                                    q.score !== null && q.score !== undefined ? q.score : '--'
+                                  }}</strong>
                                 </td>
                                 <td data-label="Kết quả">
-                                  <nz-tag [nzColor]="q.passed ? 'green' : 'red'">
-                                    {{ q.passed ? 'ĐẠT (PASSED)' : 'CHƯA ĐẠT' }}
-                                  </nz-tag>
+                                  @if (!q.submitted_at) {
+                                    <nz-tag nzColor="processing">Đang làm</nz-tag>
+                                  } @else if (q.grading_status === 'PENDING_GRADING') {
+                                    <nz-tag nzColor="orange">Chờ chấm</nz-tag>
+                                  } @else {
+                                    <nz-tag [nzColor]="q.passed ? 'green' : 'red'">
+                                      {{ q.passed ? 'ĐẠT (PASSED)' : 'CHƯA ĐẠT' }}
+                                    </nz-tag>
+                                  }
                                 </td>
                                 <td data-label="Thời gian">
                                   <small>{{ formatDateTime(q.started_at) }}</small>
+                                </td>
+                                <td data-label="Thao tác">
+                                  @if (q.submitted_at) {
+                                    <button
+                                      nz-button
+                                      nzType="link"
+                                      nzSize="small"
+                                      (click)="openQuizGradingModal(q.id)"
+                                    >
+                                      {{
+                                        q.grading_status === 'PENDING_GRADING'
+                                          ? 'Chấm bài'
+                                          : 'Xem / Sửa điểm'
+                                      }}
+                                    </button>
+                                  }
                                 </td>
                               </tr>
                             }
@@ -603,6 +646,12 @@ import {
                 <nz-tab nzTitle="Lịch sử phân công">
                   <div class="tab-pane">
                     @if (d.assignment_history && d.assignment_history.length > 0) {
+                      <app-excel-export-button
+                        fileName="lich-su-phan-cong-mentor"
+                        sheetName="Lịch sử phân công Mentor"
+                        [columns]="auditExcelColumns"
+                        [rows]="d.assignment_history"
+                      />
                       <nz-timeline>
                         @for (hist of d.assignment_history; track hist.changed_at) {
                           <nz-timeline-item [nzColor]="hist.action === 'ASSIGN' ? 'green' : 'blue'">
@@ -706,7 +755,6 @@ import {
                       [nzDisabled]="hasPendingExtendProposal(intern.id)"
                     ></nz-option>
                     <nz-option nzValue="STOP" nzLabel="Dừng thực tập"></nz-option>
-                    <nz-option nzValue="COMPLETE" nzLabel="Hoàn thành thực tập"></nz-option>
                   </nz-select>
                 </nz-form-control>
               </nz-form-item>
@@ -759,6 +807,12 @@ import {
           } @else if (statusHistoryItems().length === 0) {
             <nz-empty nzNotFoundContent="Không có lịch sử trạng thái"></nz-empty>
           } @else {
+            <app-excel-export-button
+              fileName="lich-su-trang-thai-thuc-tap"
+              sheetName="Lịch sử trạng thái thực tập"
+              [columns]="statusHistoryExcelColumns"
+              [rows]="statusHistoryItems()"
+            />
             <nz-timeline class="status-history-timeline">
               @for (item of statusHistoryItems(); track item.id) {
                 <nz-timeline-item [nzColor]="getTimelineItemColor(item)">
@@ -799,6 +853,126 @@ import {
         </ng-container>
       </nz-drawer>
 
+      <!-- MODAL CHẤM BÀI TỰ LUẬN QUIZ -->
+      <nz-modal
+        [(nzVisible)]="isQuizGradingModalVisible"
+        [nzTitle]="
+          quizGradingDetail()
+            ? quizGradingDetail()!.quiz_title + ' — Lần ' + quizGradingDetail()!.attempt_no
+            : 'Chi tiết bài làm Quiz'
+        "
+        [nzWidth]="auditModalWidth()"
+        [nzFooter]="quizGradingFooter"
+        (nzOnCancel)="closeQuizGradingModal()"
+      >
+        <ng-container *nzModalContent>
+          @if (quizGradingLoading()) {
+            <div class="drawer-loading"><nz-spin nzSimple nzSize="large"></nz-spin></div>
+          } @else if (quizGradingDetail(); as gd) {
+            <div
+              style="margin-bottom: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;"
+            >
+              <span><strong>Intern:</strong> {{ gd.intern_name }}</span>
+              <span>| <strong>Điểm đạt:</strong> từ {{ gd.pass_score }}</span>
+              <span
+                >| <strong>Tổng điểm:</strong>
+                {{ gd.score !== null && gd.score !== undefined ? gd.score : 'Chờ chấm' }}</span
+              >
+              @if (gd.grading_status === 'PENDING_GRADING') {
+                <nz-tag nzColor="orange">Chờ chấm tự luận</nz-tag>
+              } @else {
+                <nz-tag [nzColor]="gd.passed ? 'green' : 'red'">
+                  {{ gd.passed ? 'ĐẠT' : 'CHƯA ĐẠT' }}
+                </nz-tag>
+              }
+            </div>
+
+            @for (q of gd.questions; track q.question_id; let idx = $index) {
+              <div
+                style="border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; margin-bottom: 12px;"
+              >
+                <div
+                  style="display: flex; justify-content: space-between; gap: 8px; margin-bottom: 6px;"
+                >
+                  <strong
+                    >Câu {{ idx + 1 }} ({{
+                      q.type === 'TEXT' ? 'Tự luận' : 'Trắc nghiệm'
+                    }}):</strong
+                  >
+                  <span>Tối đa {{ q.max_score }} điểm</span>
+                </div>
+                <p style="margin-bottom: 8px;">{{ q.content }}</p>
+
+                @if (q.type === 'TEXT') {
+                  <div
+                    style="background: #f8fafc; padding: 8px 10px; border-radius: 6px; margin-bottom: 8px;"
+                  >
+                    <div style="font-size: 12px; color: #64748b; margin-bottom: 4px;">
+                      Câu trả lời của Intern:
+                    </div>
+                    <div style="white-space: pre-wrap;">
+                      {{ q.text || '(Không có câu trả lời)' }}
+                    </div>
+                  </div>
+                  @if (formatCorrectAnswerRef(q.correct_answer)) {
+                    <div style="font-size: 12px; color: #475569; margin-bottom: 8px;">
+                      <strong>Gợi ý đáp án:</strong> {{ formatCorrectAnswerRef(q.correct_answer) }}
+                    </div>
+                  }
+                  <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start;">
+                    <div>
+                      <div style="font-size: 12px; margin-bottom: 4px;">
+                        Điểm chấm (0 - {{ q.max_score }})
+                      </div>
+                      <nz-input-number
+                        [(ngModel)]="gradingInputs[q.question_id].earned_score"
+                        [nzMin]="0"
+                        [nzMax]="q.max_score"
+                        [nzStep]="0.5"
+                      ></nz-input-number>
+                    </div>
+                    <div style="flex: 1; min-width: 220px;">
+                      <div style="font-size: 12px; margin-bottom: 4px;">Nhận xét</div>
+                      <textarea
+                        nz-input
+                        rows="2"
+                        maxlength="1000"
+                        placeholder="Nhập nhận xét cho câu trả lời..."
+                        [(ngModel)]="gradingInputs[q.question_id].feedback"
+                      ></textarea>
+                    </div>
+                  </div>
+                } @else {
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <nz-tag [nzColor]="q.is_correct ? 'green' : 'red'">
+                      {{ q.is_correct ? 'Đúng' : 'Sai' }} ({{ q.earned_score ?? 0 }}/{{
+                        q.max_score
+                      }})
+                    </nz-tag>
+                    <small style="color: #64748b;"
+                      >Đã chọn: {{ q.selected_keys.join(', ') || 'Không chọn' }}</small
+                    >
+                  </div>
+                }
+              </div>
+            }
+          }
+        </ng-container>
+        <ng-template #quizGradingFooter>
+          <button nz-button (click)="closeQuizGradingModal()">Đóng</button>
+          @if (hasManualQuestions()) {
+            <button
+              nz-button
+              nzType="primary"
+              [nzLoading]="quizGradingSaving()"
+              (click)="saveQuizGrades()"
+            >
+              Lưu điểm tự luận
+            </button>
+          }
+        </ng-template>
+      </nz-modal>
+
       <!-- MODAL DANH SÁCH ĐỀ XUẤT ĐÃ GỬI -->
       <nz-modal
         [(nzVisible)]="isProposalHistoryModalVisible"
@@ -809,6 +983,12 @@ import {
       >
         <ng-container *nzModalContent>
           <nz-spin [nzSpinning]="proposalsLoading()">
+            <app-excel-export-button
+              fileName="lich-su-de-xuat"
+              sheetName="Lịch sử đề xuất"
+              [columns]="proposalExcelColumns"
+              [rows]="proposals()"
+            />
             <nz-table
               #proposalTable
               class="responsive-card-table responsive-card-table--compact"
@@ -861,6 +1041,12 @@ import {
           <nz-spin [nzSpinning]="auditLoading()">
             @if (allAuditHistory().length > 0) {
               <div class="table-responsive">
+                <app-excel-export-button
+                  fileName="lich-su-phan-cong-mentor"
+                  sheetName="Lịch sử phân công Mentor"
+                  [columns]="auditExcelColumns"
+                  [rows]="allAuditHistory()"
+                />
                 <nz-table
                   #auditTable
                   class="responsive-card-table responsive-card-table--compact"
@@ -914,10 +1100,95 @@ import {
           </nz-spin>
         </ng-container>
       </nz-modal>
+
+      <!-- MODAL: DANH SÁCH BÀI KIỂM TRA CHỜ CHẤM TỰ LUẬN -->
+      <nz-modal
+        [(nzVisible)]="isPendingGradingsModalVisible"
+        nzTitle="Danh sách bài kiểm tra tự luận chờ chấm"
+        [nzFooter]="null"
+        [nzWidth]="auditModalWidth()"
+        (nzOnCancel)="closePendingGradingsModal()"
+      >
+        <ng-container *nzModalContent>
+          <nz-spin [nzSpinning]="pendingGradingsLoading()">
+            @if (pendingGradingsMemberFilter()) {
+              <div style="margin-bottom: 12px; display: flex; justify-content: flex-end">
+                <button nz-button nzType="link" nzSize="small" (click)="openPendingGradingsModal()">
+                  Xem tất cả thực tập sinh
+                </button>
+              </div>
+            }
+            @if (pendingGradingsList().length > 0) {
+              <app-excel-export-button
+                fileName="bai-kiem-tra-cho-cham"
+                sheetName="Bài kiểm tra chờ chấm"
+                [columns]="pendingGradingExcelColumns"
+                [rows]="pendingGradingsList()"
+              />
+              <nz-table
+                #pendingGradingsTable
+                [nzData]="pendingGradingsList()"
+                [nzFrontPagination]="true"
+                [nzPageSize]="8"
+                nzSize="small"
+              >
+                <thead>
+                  <tr>
+                    <th>Thực tập sinh</th>
+                    <th>Bài kiểm tra</th>
+                    <th>Chờ chấm</th>
+                    <th>Thời gian nộp</th>
+                    <th nzAlign="right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of pendingGradingsTable.data; track row.attempt_id) {
+                    <tr>
+                      <td>
+                        <div>
+                          <strong>{{ row.intern_name }}</strong>
+                        </div>
+                        <small style="color: #6b7280">{{ row.intern_email }}</small>
+                      </td>
+                      <td>
+                        <div>{{ row.quiz_title }}</div>
+                        <small style="color: #6b7280">Lần {{ row.attempt_no }}</small>
+                      </td>
+                      <td>
+                        <nz-tag nzColor="warning">{{ row.ungraded_questions }} câu tự luận</nz-tag>
+                      </td>
+                      <td>{{ row.submitted_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+                      <td nzAlign="right">
+                        <button
+                          nz-button
+                          nzType="primary"
+                          nzSize="small"
+                          (click)="openQuizGradingModal(row.attempt_id)"
+                        >
+                          Chấm bài
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            } @else {
+              <nz-empty
+                nzNotFoundContent="Không có bài kiểm tra tự luận nào đang chờ chấm"
+              ></nz-empty>
+            }
+          </nz-spin>
+        </ng-container>
+      </nz-modal>
     </div>
   `,
   styles: [
     `
+      .position-caption {
+        color: #595959;
+        margin-top: 4px;
+        font-size: 13px;
+      }
       .mentor-management {
         width: 100%;
         max-width: 100%;
@@ -946,64 +1217,6 @@ import {
         margin: 4px 0 0;
         font-size: 14px;
         color: #6b7280;
-      }
-
-      /* METRIC CARDS */
-      .metric-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 16px;
-        width: 100%;
-      }
-
-      .metric-card {
-        border-radius: 8px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-      }
-
-      .metric-content {
-        display: flex;
-        align-items: center;
-        gap: 16px;
-      }
-
-      .metric-icon {
-        font-size: 26px;
-        padding: 12px;
-        border-radius: 8px;
-        flex-shrink: 0;
-      }
-
-      .metric-icon--blue {
-        color: #1890ff;
-        background: #e6f7ff;
-      }
-
-      .metric-icon--green {
-        color: #52c41a;
-        background: #f6ffed;
-      }
-
-      .metric-icon--purple {
-        color: #722ed1;
-        background: #f9f0ff;
-      }
-
-      .metric-icon--orange {
-        color: #fa8c16;
-        background: #fff7e6;
-      }
-
-      .metric-content p {
-        margin: 0;
-        font-size: 13px;
-        color: #6b7280;
-      }
-
-      .metric-content strong {
-        font-size: 20px;
-        color: #111827;
-        font-weight: 700;
       }
 
       /* FILTER TOOLBAR */
@@ -1461,14 +1674,9 @@ import {
       }
 
       /* ==========================================================================
-         TABLET BREAKPOINT (768px – 1023px)
+         TABLET BREAKPOINT (769px – 1023px)
          ========================================================================== */
-      @media screen and (min-width: 768px) and (max-width: 1023px) {
-        .metric-grid {
-          grid-template-columns: repeat(2, 1fr);
-          gap: 12px;
-        }
-
+      @media screen and (min-width: 769px) and (max-width: 1023px) {
         .filter-toolbar {
           display: grid;
           grid-template-columns: 1fr 1fr;
@@ -1490,9 +1698,9 @@ import {
       }
 
       /* ==========================================================================
-         MOBILE BREAKPOINT (<= 767px)
+         MOBILE BREAKPOINT (<= 768px)
          ========================================================================== */
-      @media screen and (max-width: 767px) {
+      @media screen and (max-width: 768px) {
         .table-responsive {
           overflow-x: visible;
         }
@@ -1505,35 +1713,6 @@ import {
           display: flex;
         }
 
-        /* KPI mobile: 2x2 grid */
-        .metric-grid {
-          grid-template-columns: repeat(2, 1fr);
-          gap: 8px;
-        }
-
-        .metric-card {
-          border-radius: 6px;
-        }
-
-        .metric-content {
-          gap: 8px;
-          padding: 4px;
-        }
-
-        .metric-icon {
-          font-size: 20px;
-          padding: 8px;
-        }
-
-        .metric-content p {
-          font-size: 11px;
-          line-height: 1.2;
-        }
-
-        .metric-content strong {
-          font-size: 16px;
-        }
-
         /* Filter mobile: vertical layout */
         .filter-toolbar {
           display: flex;
@@ -1542,9 +1721,10 @@ import {
           width: 100%;
         }
 
-        .filter-item {
+        .filter-item,
+        .filter-item.search-box {
           width: 100%;
-          min-width: 100%;
+          min-width: 0;
         }
 
         .filter-actions {
@@ -1596,17 +1776,97 @@ import {
           text-align: left;
         }
       }
+
+      @media screen and (max-width: 480px) {
+        .status-history-header,
+        .status-transition {
+          flex-wrap: wrap;
+        }
+      }
     `,
   ],
 })
 export class MentorInternManagementComponent implements OnInit {
+  protected readonly internExcelColumns: readonly ExcelColumn<MentorInternListItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Email', value: (row) => row.intern_email },
+    { header: 'Vị trí thực tập', value: (row) => this.positionLabel(row.position) },
+    { header: 'Đợt thực tập', value: (row) => row.internship_name },
+    { header: 'Lộ trình', value: (row) => row.roadmap_name },
+    { header: 'Tiến độ (%)', value: (row) => row.progress_percent },
+    { header: 'Bài kiểm tra đã đạt', value: (row) => row.quizzes_passed },
+    { header: 'Trạng thái', value: (row) => this.getStatusLabel(row.status) },
+  ];
+
+  protected readonly quizAttemptExcelColumns: readonly ExcelColumn<QuizAttemptDetail>[] = [
+    { header: 'Bài kiểm tra', value: (row) => row.quiz_title },
+    { header: 'Lượt', value: (row) => row.attempt_no },
+    { header: 'Điểm', value: (row) => row.score },
+    {
+      header: 'Kết quả',
+      value: (row) =>
+        row.grading_status === 'PENDING_GRADING' ? 'Chờ chấm' : quizResultLabel(row.passed),
+    },
+    { header: 'Bắt đầu', value: (row) => excelDate(row.started_at) },
+    { header: 'Nộp bài', value: (row) => excelDate(row.submitted_at) },
+  ];
+
+  protected readonly proposalExcelColumns: readonly ExcelColumn<InternshipProposalItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name ?? row.intern_email },
+    { header: 'Loại đề xuất', value: (row) => this.getProposalTypeLabel(row.type) },
+    { header: 'Lý do', value: (row) => row.reason },
+    { header: 'Trạng thái', value: (row) => this.getReviewStatusLabel(row.status) },
+    { header: 'Ngày tạo', value: (row) => excelDate(row.created_at) },
+    { header: 'Phản hồi quản trị', value: (row) => row.review_note },
+  ];
+
+  protected readonly auditExcelColumns: readonly ExcelColumn<MentorAssignmentHistoryItem>[] = [
+    { header: 'Thời điểm', value: (row) => excelDate(row.changed_at) },
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Loại', value: (row) => (row.action === 'ASSIGN' ? 'Phân công' : 'Thay đổi') },
+    { header: 'Mentor cũ', value: (row) => row.old_mentor_name },
+    { header: 'Mentor mới', value: (row) => row.new_mentor_name },
+    { header: 'Người thực hiện', value: (row) => row.changed_by_name },
+    { header: 'Ghi chú', value: (row) => row.note },
+  ];
+
+  protected readonly statusHistoryExcelColumns: readonly ExcelColumn<InternshipStatusHistoryItem>[] =
+    [
+      { header: 'Thời điểm', value: (row) => excelDate(row.changed_at) },
+      { header: 'Thao tác', value: (row) => this.getHistoryActionLabel(row.action) },
+      {
+        header: 'Trạng thái trước',
+        value: (row) => this.getStatusLabel(row.from_status || 'INITIAL'),
+      },
+      { header: 'Trạng thái sau', value: (row) => this.getStatusLabel(row.to_status) },
+      { header: 'Người đề xuất', value: (row) => row.requested_by_name },
+      { header: 'Người duyệt', value: (row) => row.reviewed_by_name },
+      { header: 'Lý do', value: (row) => row.reason },
+      { header: 'Ghi chú duyệt', value: (row) => row.review_note },
+    ];
+
+  protected readonly pendingGradingExcelColumns: readonly ExcelColumn<PendingQuizGradingItem>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern_name },
+    { header: 'Email', value: (row) => row.intern_email },
+    { header: 'Bài kiểm tra', value: (row) => row.quiz_title },
+    { header: 'Lượt', value: (row) => row.attempt_no },
+    { header: 'Số câu chờ chấm', value: (row) => row.ungraded_questions },
+    { header: 'Thời gian nộp', value: (row) => excelDate(row.submitted_at) },
+  ];
+
+  protected readonly positionLabel = internshipPositionLabel;
   private readonly mentorService = inject(MentorService);
   private readonly internshipService = inject(InternshipService);
   private readonly message = inject(NzMessageService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
+  totalPendingQuizGradings = computed(() =>
+    this.interns().reduce((sum, item) => sum + (item.pending_quiz_gradings ?? 0), 0),
+  );
 
   loading = signal<boolean>(false);
-  overview = signal<MentorOverviewMetrics | null>(null);
   interns = signal<MentorInternListItem[]>([]);
   internships = signal<{ id: string; name: string }[]>([]);
   proposals = signal<InternshipProposalItem[]>([]);
@@ -1631,7 +1891,7 @@ export class MentorInternManagementComponent implements OnInit {
   isProposalHistoryModalVisible = false;
   isStatusHistoryDrawerVisible = false;
   statusHistoryDrawerTitle = 'Lịch sử trạng thái';
-  proposalType: 'EXTEND' | 'STOP' | 'COMPLETE' = 'EXTEND';
+  proposalType: 'EXTEND' | 'STOP' = 'EXTEND';
   proposalEndDate: Date | null = null;
   proposalReason = '';
 
@@ -1639,6 +1899,19 @@ export class MentorInternManagementComponent implements OnInit {
   isAuditModalVisible = false;
   auditLoading = signal<boolean>(false);
   allAuditHistory = signal<MentorAssignmentHistoryItem[]>([]);
+
+  // Quiz essay grading modal state
+  isQuizGradingModalVisible = false;
+  quizGradingLoading = signal<boolean>(false);
+  quizGradingSaving = signal<boolean>(false);
+  quizGradingDetail = signal<QuizAttemptGradingDetail | null>(null);
+  gradingInputs: Record<string, { earned_score: number; feedback: string }> = {};
+
+  // Pending quiz gradings list modal state
+  isPendingGradingsModalVisible = signal<boolean>(false);
+  pendingGradingsLoading = signal<boolean>(false);
+  pendingGradingsList = signal<PendingQuizGradingItem[]>([]);
+  pendingGradingsMemberFilter = signal<string | null>(null);
 
   // Reactive window width for responsive drawer and modal
   windowWidth = signal<number>(typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -1665,19 +1938,19 @@ export class MentorInternManagementComponent implements OnInit {
   statusHistoryDrawerWidth = computed(() => (this.windowWidth() <= 767 ? '100%' : '500px'));
 
   ngOnInit(): void {
-    this.loadOverview();
     this.loadInterns();
     this.loadProposals();
     this.loadAuxiliaryData();
-  }
-
-  loadOverview(): void {
-    this.mentorService.getOverview().subscribe({
-      next: (data) => {
-        this.overview.set(data);
-        this.cdr.markForCheck();
-      },
-      error: () => undefined,
+    this.route.queryParams.subscribe((params) => {
+      if (params['openPendingGradings'] === '1') {
+        this.openPendingGradingsModal();
+        this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { openPendingGradings: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
+      }
     });
   }
 
@@ -1759,7 +2032,7 @@ export class MentorInternManagementComponent implements OnInit {
   }
 
   getProposalDisabledTooltip(intern: MentorInternListItem): string {
-    if (intern.status === 'COMPLETED') return 'Thực tập sinh đã hoàn thành kỳ thực tập';
+    if (intern.status === 'COMPLETED') return 'Kỳ thực tập đã kết thúc';
     if (intern.status === 'STOPPED') return 'Thực tập sinh đã dừng thực tập';
     return '';
   }
@@ -1769,7 +2042,7 @@ export class MentorInternManagementComponent implements OnInit {
     this.proposalReason = '';
     this.proposalEndDate = null;
     if (this.hasPendingExtendProposal(intern.id)) {
-      this.proposalType = 'COMPLETE';
+      this.proposalType = 'STOP';
     } else {
       this.proposalType = 'EXTEND';
       if (intern.end_date) {
@@ -1866,6 +2139,7 @@ export class MentorInternManagementComponent implements OnInit {
   }
 
   openDetail(memberId: string): void {
+    this.detail.set(null);
     this.isDetailDrawerOpen.set(true);
     this.detailLoading.set(true);
     this.activeDetailTab.set(0);
@@ -1975,7 +2249,7 @@ export class MentorInternManagementComponent implements OnInit {
       case 'EXTENDED':
         return 'Gia hạn';
       case 'COMPLETED':
-        return 'Hoàn thành';
+        return 'Đã kết thúc';
       case 'STOPPED':
         return 'Tạm dừng';
       default:
@@ -2042,5 +2316,126 @@ export class MentorInternManagementComponent implements OnInit {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
+  }
+
+  hasManualQuestions(): boolean {
+    const gd = this.quizGradingDetail();
+    return !!gd?.questions.some((q) => q.needs_manual_grading);
+  }
+
+  openQuizGradingModal(attemptId: string): void {
+    this.isQuizGradingModalVisible = true;
+    this.quizGradingLoading.set(true);
+    this.quizGradingDetail.set(null);
+    this.gradingInputs = {};
+    this.mentorService.getQuizAttemptDetail(attemptId).subscribe({
+      next: (res) => {
+        for (const q of res.questions) {
+          if (q.needs_manual_grading) {
+            this.gradingInputs[q.question_id] = {
+              earned_score: q.earned_score ?? 0,
+              feedback: q.feedback ?? '',
+            };
+          }
+        }
+        this.quizGradingDetail.set(res);
+        this.quizGradingLoading.set(false);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.message.error(err?.error?.detail || 'Không thể tải chi tiết bài làm');
+        this.quizGradingLoading.set(false);
+        this.isQuizGradingModalVisible = false;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  closeQuizGradingModal(): void {
+    this.isQuizGradingModalVisible = false;
+    this.quizGradingDetail.set(null);
+  }
+
+  saveQuizGrades(): void {
+    const gd = this.quizGradingDetail();
+    if (!gd) return;
+    const grades = gd.questions
+      .filter((q) => q.needs_manual_grading)
+      .map((q) => {
+        const input = this.gradingInputs[q.question_id];
+        return {
+          question_id: q.question_id,
+          earned_score: Number(input?.earned_score ?? 0),
+          feedback: input?.feedback?.trim() || null,
+        };
+      });
+    if (grades.length === 0) return;
+
+    this.quizGradingSaving.set(true);
+    this.mentorService.gradeQuizAttempt(gd.attempt_id, { grades }).subscribe({
+      next: (updated) => {
+        this.quizGradingDetail.set(updated);
+        this.quizGradingSaving.set(false);
+        this.message.success('Đã lưu điểm tự luận và cập nhật kết quả bài kiểm tra');
+        this.loadInterns();
+        if (this.isPendingGradingsModalVisible()) {
+          this.loadPendingGradings(this.pendingGradingsMemberFilter());
+        }
+        const currentDetail = this.detail();
+        if (currentDetail) {
+          this.mentorService.getInternDetail(currentDetail.id).subscribe({
+            next: (detail) => {
+              this.detail.set(detail);
+              this.cdr.markForCheck();
+            },
+          });
+        }
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.message.error(err?.error?.detail || 'Lưu điểm thất bại');
+        this.quizGradingSaving.set(false);
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  formatCorrectAnswerRef(raw: unknown): string {
+    if (raw === null || raw === undefined) return '';
+    if (Array.isArray(raw)) {
+      return raw
+        .map((v) => String(v ?? '').trim())
+        .filter((v) => v.length > 0)
+        .join(', ');
+    }
+    return String(raw).trim();
+  }
+
+  openPendingGradingsModal(memberId?: string): void {
+    const filterId = memberId ?? null;
+    this.pendingGradingsMemberFilter.set(filterId);
+    this.isPendingGradingsModalVisible.set(true);
+    this.loadPendingGradings(filterId);
+  }
+
+  closePendingGradingsModal(): void {
+    this.isPendingGradingsModalVisible.set(false);
+    this.pendingGradingsMemberFilter.set(null);
+  }
+
+  private loadPendingGradings(memberId: string | null): void {
+    this.pendingGradingsLoading.set(true);
+    this.mentorService.getPendingQuizAttempts(memberId).subscribe({
+      next: (list) => {
+        this.pendingGradingsList.set(list);
+        this.pendingGradingsLoading.set(false);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.message.error(err?.error?.detail || 'Không tải được danh sách bài chờ chấm');
+        this.pendingGradingsLoading.set(false);
+        this.cdr.markForCheck();
+      },
+    });
   }
 }

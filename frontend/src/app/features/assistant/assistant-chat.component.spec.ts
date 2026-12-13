@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { FileTextOutline, PlusOutline } from '@ant-design/icons-angular/icons';
+import { FileTextOutline, PlusOutline, SendOutline } from '@ant-design/icons-angular/icons';
 import { provideNzIcons } from 'ng-zorro-antd/icon';
 import { Subject, of } from 'rxjs';
 
@@ -39,7 +39,7 @@ describe('AssistantChatComponent', () => {
       imports: [AssistantChatComponent],
       providers: [
         { provide: AssistantService, useValue: service },
-        provideNzIcons([FileTextOutline, PlusOutline]),
+        provideNzIcons([FileTextOutline, PlusOutline, SendOutline]),
       ],
     });
     const component = TestBed.createComponent(AssistantChatComponent).componentInstance;
@@ -64,7 +64,7 @@ describe('AssistantChatComponent', () => {
       imports: [AssistantChatComponent],
       providers: [
         { provide: AssistantService, useValue: service },
-        provideNzIcons([FileTextOutline, PlusOutline]),
+        provideNzIcons([FileTextOutline, PlusOutline, SendOutline]),
       ],
     });
     const component = TestBed.createComponent(AssistantChatComponent).componentInstance;
@@ -89,7 +89,7 @@ describe('AssistantChatComponent', () => {
       imports: [AssistantChatComponent],
       providers: [
         { provide: AssistantService, useValue: service },
-        provideNzIcons([FileTextOutline, PlusOutline]),
+        provideNzIcons([FileTextOutline, PlusOutline, SendOutline]),
       ],
     });
     const fixture = TestBed.createComponent(AssistantChatComponent);
@@ -119,7 +119,7 @@ describe('AssistantChatComponent', () => {
       imports: [AssistantChatComponent],
       providers: [
         { provide: AssistantService, useValue: service },
-        provideNzIcons([FileTextOutline, PlusOutline]),
+        provideNzIcons([FileTextOutline, PlusOutline, SendOutline]),
       ],
     });
     const fixture = TestBed.createComponent(AssistantChatComponent);

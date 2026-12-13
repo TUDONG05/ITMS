@@ -19,6 +19,7 @@ import { NzIconModule } from 'ng-zorro-antd/icon';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule } from 'ng-zorro-antd/modal';
+import { NzPopconfirmModule } from 'ng-zorro-antd/popconfirm';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzSpinModule } from 'ng-zorro-antd/spin';
 import { NzTableModule } from 'ng-zorro-antd/table';
@@ -28,18 +29,24 @@ import {
   CreateInternshipPayload,
   Internship,
   InternshipMember,
+  InternshipRoadmap,
   InternshipService,
   InternshipStatus,
   MemberStatus,
+  internshipPositionLabel,
   UpdateInternshipPayload,
   UpdateMemberPayload,
   UserSummary,
 } from '../../core/api/internship.service';
+import { Roadmap, TrainingService } from '../../core/api/training.service';
+import { ExcelExportButtonComponent } from '../../core/export/excel-export-button.component';
+import { ExcelColumn, excelDate } from '../../core/export/excel-export';
 
 @Component({
   selector: 'app-internship-management',
   standalone: true,
   imports: [
+    ExcelExportButtonComponent,
     CommonModule,
     FormsModule,
     ReactiveFormsModule,
@@ -52,6 +59,7 @@ import {
     NzIconModule,
     NzInputModule,
     NzModalModule,
+    NzPopconfirmModule,
     NzSelectModule,
     NzSpinModule,
     NzTableModule,
@@ -97,13 +105,19 @@ import {
               <nz-option nzValue="DRAFT" nzLabel="Bản nháp"></nz-option>
               <nz-option nzValue="OPEN" nzLabel="Đang mở"></nz-option>
               <nz-option nzValue="ONGOING" nzLabel="Đang diễn ra"></nz-option>
-              <nz-option nzValue="COMPLETED" nzLabel="Đã hoàn thành"></nz-option>
+              <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
               <nz-option nzValue="CANCELLED" nzLabel="Đã hủy"></nz-option>
             </nz-select>
           </div>
         </div>
 
         <!-- Internships Table -->
+        <app-excel-export-button
+          fileName="dot-thuc-tap"
+          sheetName="Đợt thực tập"
+          [columns]="internshipExcelColumns"
+          [rows]="filteredInternships()"
+        />
         <nz-table
           #internshipTable
           [nzData]="filteredInternships()"
@@ -172,6 +186,22 @@ import {
                       <span nz-icon nzType="edit"></span>
                       Chỉnh sửa
                     </button>
+                    <button
+                      nz-button
+                      nzType="text"
+                      nzDanger
+                      nzSize="small"
+                      type="button"
+                      nz-popconfirm
+                      [nzPopconfirmTitle]="'Xóa đợt thực tập “' + item.name + '”?'"
+                      nzOkText="Xóa"
+                      nzCancelText="Hủy"
+                      (nzOnConfirm)="deleteInternship(item)"
+                      [disabled]="deletingInternshipId() !== null"
+                      [nzLoading]="deletingInternshipId() === item.id"
+                    >
+                      <span nz-icon nzType="delete"></span>Xóa
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -182,12 +212,7 @@ import {
 
       <!-- Member Management Panel (When an internship is selected) -->
       @if (selectedInternship(); as current) {
-        <nz-card
-          [nzBordered]="false"
-          class="member-card"
-          [nzTitle]="memberCardTitle"
-          [nzExtra]="memberCardExtra"
-        >
+        <nz-card [nzBordered]="false" class="member-card" [nzTitle]="memberCardTitle">
           <ng-template #memberCardTitle>
             <div class="member-panel-header">
               <span nz-icon nzType="team" class="panel-icon"></span>
@@ -198,19 +223,6 @@ import {
                 {{ getStatusLabel(current.status) }}
               </nz-tag>
             </div>
-          </ng-template>
-
-          <ng-template #memberCardExtra>
-            <button
-              nz-button
-              nzType="primary"
-              nzSize="small"
-              (click)="openAddMemberModal()"
-              class="btn-add-member-top"
-            >
-              <span nz-icon nzType="user-add"></span>
-              Thêm Intern vào đợt
-            </button>
           </ng-template>
 
           <!-- Member Toolbar with Search Intern -->
@@ -227,18 +239,27 @@ import {
           </div>
 
           <!-- Members Table -->
+          <app-excel-export-button
+            fileName="thanh-vien-thuc-tap"
+            sheetName="Thành viên thực tập"
+            [columns]="memberExcelColumns"
+            [rows]="filteredMembers()"
+          />
           <nz-table
             #memberTable
             [nzData]="filteredMembers()"
             [nzLoading]="isMembersLoading()"
             [nzShowPagination]="true"
             [nzPageSize]="10"
+            [nzScroll]="{ x: '1200px' }"
             class="responsive-table member-table"
           >
             <thead>
               <tr>
                 <th>Thực tập sinh (Intern)</th>
                 <th>Email</th>
+                <th>Vị trí thực tập</th>
+                <th>Lộ trình đào tạo</th>
                 <th>Mentor phụ trách</th>
                 <th>Thời gian thực tập</th>
                 <th>Trạng thái</th>
@@ -255,6 +276,16 @@ import {
                   </td>
                   <td data-label="Email">
                     <span class="cell-value email-cell">{{ member.intern?.email || '—' }}</span>
+                  </td>
+                  <td data-label="Vị trí thực tập">
+                    <span class="cell-value">{{ positionLabel(member.position) }}</span>
+                  </td>
+                  <td data-label="Lộ trình">
+                    @if (member.roadmap_id) {
+                      <nz-tag nzColor="blue">{{ roadmapName(member.roadmap_id) }}</nz-tag>
+                    } @else {
+                      <span class="unassigned-text">Chưa giao</span>
+                    }
                   </td>
                   <td data-label="Mentor">
                     <div class="cell-value">
@@ -298,7 +329,7 @@ import {
               }
               @if (filteredMembers().length === 0 && !isMembersLoading()) {
                 <tr class="empty-row">
-                  <td colspan="6" class="empty-members">
+                  <td colspan="8" class="empty-members">
                     <p>
                       {{
                         memberSearchQuery()
@@ -307,9 +338,10 @@ import {
                       }}
                     </p>
                     @if (!memberSearchQuery()) {
-                      <button nz-button nzType="dashed" (click)="openAddMemberModal()">
-                        + Thêm Intern đầu tiên
-                      </button>
+                      <p class="text-slate-400 text-xs mt-2">
+                        Thực tập sinh sẽ xuất hiện tại đây sau khi đơn đăng ký được phê duyệt tại
+                        Quản lý yêu cầu.
+                      </p>
                     }
                   </td>
                 </tr>
@@ -360,9 +392,41 @@ import {
                   <nz-option nzValue="DRAFT" nzLabel="Bản nháp (DRAFT)"></nz-option>
                   <nz-option nzValue="OPEN" nzLabel="Đang mở (OPEN)"></nz-option>
                   <nz-option nzValue="ONGOING" nzLabel="Đang diễn ra (ONGOING)"></nz-option>
-                  <nz-option nzValue="COMPLETED" nzLabel="Đã hoàn thành (COMPLETED)"></nz-option>
+                  <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
                   <nz-option nzValue="CANCELLED" nzLabel="Đã hủy (CANCELLED)"></nz-option>
                 </nz-select>
+              </nz-form-control>
+            </nz-form-item>
+
+            <nz-form-item>
+              <nz-form-label>Lộ trình theo vị trí thực tập</nz-form-label>
+              <nz-form-control
+                nzErrorTip="Mỗi vị trí chỉ được chọn một lộ trình đã phân loại và đang hoạt động."
+              >
+                <nz-select
+                  formControlName="roadmap_ids"
+                  nzMode="multiple"
+                  nzPlaceHolder="Chọn lộ trình cho từng vị trí"
+                  nzAllowClear
+                  nzShowSearch
+                >
+                  @for (roadmap of roadmapOptions(); track roadmap.id) {
+                    <nz-option
+                      [nzValue]="roadmap.id"
+                      [nzLabel]="
+                        positionLabel(roadmap.position) +
+                        ' — ' +
+                        roadmap.name +
+                        (roadmap.status !== 'ACTIVE' ? ' (' + roadmap.status + ')' : '')
+                      "
+                      [nzDisabled]="
+                        !roadmap.position ||
+                        (roadmap.status !== 'ACTIVE' && !isOriginallyConfigured(roadmap.id))
+                      "
+                    ></nz-option>
+                  }
+                </nz-select>
+                <p class="form-hint">Mỗi vị trí thực tập chỉ chọn một lộ trình.</p>
               </nz-form-control>
             </nz-form-item>
 
@@ -375,69 +439,6 @@ import {
                   formControlName="description"
                   placeholder="Mô tả mục tiêu, yêu cầu hoặc lộ trình đào tạo của đợt..."
                 ></textarea>
-              </nz-form-control>
-            </nz-form-item>
-          </form>
-        </ng-container>
-      </nz-modal>
-
-      <!-- Modal: Thêm Intern vào Đợt thực tập -->
-      <nz-modal
-        [(nzVisible)]="isAddMemberModalVisible"
-        nzTitle="Thêm Thực tập sinh vào đợt"
-        (nzOnCancel)="closeAddMemberModal()"
-        (nzOnOk)="saveAddMember()"
-        [nzOkLoading]="isSavingMember()"
-        nzWidth="500px"
-      >
-        <ng-container *nzModalContent>
-          <form [formGroup]="addMemberForm" nz-form nzLayout="vertical">
-            <nz-form-item>
-              <nz-form-label nzRequired>Chọn Thực tập sinh (Intern)</nz-form-label>
-              <nz-form-control nzErrorTip="Vui lòng chọn một thực tập sinh">
-                <nz-select
-                  formControlName="intern_id"
-                  nzPlaceHolder="Chọn Intern từ hệ thống"
-                  nzShowSearch
-                >
-                  @for (intern of availableInterns(); track intern.id) {
-                    <nz-option
-                      [nzValue]="intern.id"
-                      [nzLabel]="intern.full_name + ' (' + intern.email + ')'"
-                    ></nz-option>
-                  }
-                </nz-select>
-              </nz-form-control>
-            </nz-form-item>
-
-            <nz-form-item>
-              <nz-form-label>Phân công Mentor (Tùy chọn)</nz-form-label>
-              <nz-form-control>
-                <nz-select
-                  formControlName="mentor_id"
-                  nzPlaceHolder="Chưa phân công (chọn sau)"
-                  nzAllowClear
-                  nzShowSearch
-                >
-                  @for (mentor of availableMentors(); track mentor.id) {
-                    <nz-option
-                      [nzValue]="mentor.id"
-                      [nzLabel]="mentor.full_name + ' (' + mentor.email + ')'"
-                    ></nz-option>
-                  }
-                </nz-select>
-              </nz-form-control>
-            </nz-form-item>
-
-            <nz-form-item>
-              <nz-form-label>Trạng thái tham gia</nz-form-label>
-              <nz-form-control>
-                <nz-select formControlName="status">
-                  <nz-option nzValue="ACTIVE" nzLabel="Đang thực tập (ACTIVE)"></nz-option>
-                  <nz-option nzValue="EXTENDED" nzLabel="Gia hạn (EXTENDED)"></nz-option>
-                  <nz-option nzValue="STOPPED" nzLabel="Tạm dừng (STOPPED)"></nz-option>
-                  <nz-option nzValue="COMPLETED" nzLabel="Hoàn thành (COMPLETED)"></nz-option>
-                </nz-select>
               </nz-form-control>
             </nz-form-item>
           </form>
@@ -480,11 +481,15 @@ import {
                   <nz-option nzValue="ACTIVE" nzLabel="Đang thực tập"></nz-option>
                   <nz-option nzValue="EXTENDED" nzLabel="Gia hạn"></nz-option>
                   <nz-option nzValue="STOPPED" nzLabel="Tạm dừng"></nz-option>
-                  <nz-option nzValue="COMPLETED" nzLabel="Hoàn thành"></nz-option>
+                  <nz-option nzValue="COMPLETED" nzLabel="Đã kết thúc"></nz-option>
                 </nz-select>
               </nz-form-control>
             </nz-form-item>
 
+            <nz-form-item>
+              <nz-form-label>Vị trí thực tập</nz-form-label>
+              <p>{{ positionLabel(selectedMemberForEdit()?.position) }}</p>
+            </nz-form-item>
             <nz-form-item>
               <nz-form-label>Mentor phụ trách</nz-form-label>
               <nz-form-control>
@@ -635,6 +640,7 @@ import {
 
       .table-actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 8px;
         justify-content: center;
 
@@ -642,6 +648,14 @@ import {
           border-color: #1890ff;
           color: #1890ff;
           font-weight: 600;
+        }
+      }
+
+      @media (768px < width <= 1024px) {
+        .internship-table th,
+        .internship-table td {
+          padding-inline: 8px;
+          overflow-wrap: anywhere;
         }
       }
 
@@ -977,7 +991,8 @@ import {
             display: none !important;
           }
 
-          .ant-table-tbody > tr:not(.empty-row):not(.ant-table-placeholder) {
+          .ant-table-tbody
+            > tr:not(.empty-row):not(.ant-table-placeholder):not(.ant-table-measure-now) {
             display: block !important;
             width: 100% !important;
             max-width: 100% !important;
@@ -1018,7 +1033,9 @@ import {
             }
           }
 
-          .ant-table-tbody > tr:not(.empty-row):not(.ant-table-placeholder) > td {
+          .ant-table-tbody
+            > tr:not(.empty-row):not(.ant-table-placeholder):not(.ant-table-measure-now)
+            > td {
             display: flex !important;
             justify-content: space-between !important;
             align-items: flex-start !important;
@@ -1114,7 +1131,7 @@ import {
 
           .btn-manage-intern,
           .btn-edit-batch {
-            flex: 1 1 0 !important;
+            flex: 1 0 auto !important;
             min-width: 0 !important;
             width: auto !important;
             min-height: 38px !important;
@@ -1237,7 +1254,11 @@ import {
           }
         }
 
-        :host ::ng-deep .responsive-table .ant-table-tbody > tr:not(.empty-row) {
+        :host
+          ::ng-deep
+          .responsive-table
+          .ant-table-tbody
+          > tr:not(.empty-row):not(.ant-table-placeholder):not(.ant-table-measure-now) {
           padding: 10px 10px !important;
         }
 
@@ -1260,7 +1281,37 @@ import {
   ],
 })
 export class InternshipManagementComponent implements OnInit {
+  protected readonly internshipExcelColumns: readonly ExcelColumn<Internship>[] = [
+    { header: 'Tên đợt thực tập', value: (row) => row.name },
+    { header: 'Ngày bắt đầu', value: (row) => excelDate(row.start_date) },
+    { header: 'Ngày kết thúc', value: (row) => excelDate(row.end_date) },
+    { header: 'Trạng thái', value: (row) => this.getStatusLabel(row.status) },
+    { header: 'Số thực tập sinh', value: (row) => row.members_count ?? 0 },
+  ];
+
+  protected readonly memberExcelColumns: readonly ExcelColumn<InternshipMember>[] = [
+    { header: 'Thực tập sinh', value: (row) => row.intern?.full_name },
+    { header: 'Email', value: (row) => row.intern?.email },
+    { header: 'Vị trí thực tập', value: (row) => this.positionLabel(row.position) },
+    {
+      header: 'Lộ trình đào tạo',
+      value: (row) => (row.roadmap_id ? this.roadmapName(row.roadmap_id) : 'Chưa giao'),
+    },
+    { header: 'Mentor phụ trách', value: (row) => row.mentor?.full_name ?? 'Chưa phân công' },
+    {
+      header: 'Ngày bắt đầu',
+      value: (row) => excelDate(row.start_date || this.selectedInternship()?.start_date),
+    },
+    {
+      header: 'Ngày kết thúc',
+      value: (row) => excelDate(row.end_date || this.selectedInternship()?.end_date),
+    },
+    { header: 'Trạng thái', value: (row) => this.getMemberStatusLabel(row.status) },
+  ];
+
+  protected readonly positionLabel = internshipPositionLabel;
   private readonly internshipService = inject(InternshipService);
+  private readonly trainingService = inject(TrainingService);
   private readonly fb = inject(FormBuilder);
   private readonly message = inject(NzMessageService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -1268,6 +1319,7 @@ export class InternshipManagementComponent implements OnInit {
   protected readonly internships = signal<Internship[]>([]);
   protected readonly isLoading = signal<boolean>(false);
   protected readonly selectedInternship = signal<Internship | null>(null);
+  protected readonly deletingInternshipId = signal<string | null>(null);
 
   protected readonly searchQuery = signal<string>('');
   protected readonly statusFilter = signal<InternshipStatus | ''>('');
@@ -1278,6 +1330,14 @@ export class InternshipManagementComponent implements OnInit {
 
   protected readonly availableInterns = signal<UserSummary[]>([]);
   protected readonly availableMentors = signal<UserSummary[]>([]);
+  protected readonly availableRoadmaps = signal<Roadmap[]>([]);
+  protected readonly roadmapOptions = computed<InternshipRoadmap[]>(() => {
+    const roadmaps: InternshipRoadmap[] = [...this.availableRoadmaps()];
+    for (const roadmap of this.editingInternship()?.roadmaps ?? []) {
+      if (!roadmaps.some((item) => item.id === roadmap.id)) roadmaps.push(roadmap);
+    }
+    return roadmaps;
+  });
 
   private searchDebounceTimer?: ReturnType<typeof setTimeout>;
 
@@ -1311,9 +1371,6 @@ export class InternshipManagementComponent implements OnInit {
   protected isSavingInternship = signal<boolean>(false);
   protected readonly editingInternship = signal<Internship | null>(null);
 
-  protected isAddMemberModalVisible = false;
-  protected isSavingMember = signal<boolean>(false);
-
   protected isEditMemberModalVisible = false;
   protected isSavingEditMember = signal<boolean>(false);
   protected readonly selectedMemberForEdit = signal<InternshipMember | null>(null);
@@ -1324,13 +1381,8 @@ export class InternshipManagementComponent implements OnInit {
     start_date: ['', [Validators.required]],
     end_date: ['', [Validators.required]],
     status: ['DRAFT' as InternshipStatus, [Validators.required]],
+    roadmap_ids: [[] as string[]],
     description: [''],
-  });
-
-  protected readonly addMemberForm = this.fb.group({
-    intern_id: ['', [Validators.required]],
-    mentor_id: [null as string | null],
-    status: ['ACTIVE' as MemberStatus, [Validators.required]],
   });
 
   protected readonly editMemberForm = this.fb.group({
@@ -1345,6 +1397,14 @@ export class InternshipManagementComponent implements OnInit {
   ngOnInit(): void {
     this.loadInternships();
     this.loadUsers();
+    this.loadRoadmaps();
+  }
+
+  loadRoadmaps(): void {
+    this.trainingService.getRoadmaps().subscribe({
+      next: (roadmaps) => this.availableRoadmaps.set(roadmaps),
+      error: (err) => console.error('Không thể tải danh sách lộ trình:', err),
+    });
   }
 
   loadInternships(): void {
@@ -1370,6 +1430,32 @@ export class InternshipManagementComponent implements OnInit {
           this.isLoading.set(false);
         },
       });
+  }
+
+  deleteInternship(internship: Internship): void {
+    if (this.deletingInternshipId() !== null) return;
+    this.deletingInternshipId.set(internship.id);
+    this.internshipService.deleteInternship(internship.id).subscribe({
+      next: () => {
+        this.internships.update((items) => items.filter((item) => item.id !== internship.id));
+        if (this.selectedInternship()?.id === internship.id) {
+          this.selectedInternship.set(null);
+          this.members.set([]);
+          this.memberSearchQuery.set('');
+        }
+        this.deletingInternshipId.set(null);
+        this.message.success('Đã xóa đợt thực tập.');
+        this.cdr.markForCheck();
+      },
+      error: (error) => {
+        this.deletingInternshipId.set(null);
+        const detail = error?.error?.detail ?? error?.error?.error?.message;
+        this.message.error(
+          typeof detail === 'string' ? detail : 'Không thể xóa đợt thực tập. Vui lòng thử lại.',
+        );
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   onSearchChange(value: string): void {
@@ -1431,6 +1517,7 @@ export class InternshipManagementComponent implements OnInit {
       start_date: new Date().toISOString().substring(0, 10),
       end_date: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().substring(0, 10),
       status: 'DRAFT',
+      roadmap_ids: [],
       description: '',
     });
     this.isInternshipModalVisible = true;
@@ -1443,6 +1530,7 @@ export class InternshipManagementComponent implements OnInit {
       start_date: item.start_date,
       end_date: item.end_date,
       status: item.status,
+      roadmap_ids: [...(item.roadmap_ids ?? item.roadmaps?.map((roadmap) => roadmap.id) ?? [])],
       description: item.description || '',
     });
     this.isInternshipModalVisible = true;
@@ -1459,6 +1547,7 @@ export class InternshipManagementComponent implements OnInit {
     }
 
     const formVal = this.internshipForm.getRawValue();
+    if (!this.validateRoadmapSelection(formVal.roadmap_ids ?? [])) return;
     if (formVal.end_date && formVal.start_date && formVal.end_date < formVal.start_date) {
       this.message.error('Ngày kết thúc không được nhỏ hơn ngày bắt đầu.');
       return;
@@ -1472,7 +1561,8 @@ export class InternshipManagementComponent implements OnInit {
         name: formVal.name ?? undefined,
         start_date: formVal.start_date ?? undefined,
         end_date: formVal.end_date ?? undefined,
-        status: formVal.status ?? undefined,
+        status: formVal.status !== editing.status ? (formVal.status ?? undefined) : undefined,
+        roadmap_ids: [...new Set(formVal.roadmap_ids ?? [])],
         description: formVal.description,
       };
       this.internshipService.updateInternship(editing.id, payload).subscribe({
@@ -1493,6 +1583,7 @@ export class InternshipManagementComponent implements OnInit {
         start_date: formVal.start_date!,
         end_date: formVal.end_date!,
         status: formVal.status ?? 'DRAFT',
+        roadmap_ids: [...new Set(formVal.roadmap_ids ?? [])],
         description: formVal.description,
       };
       this.internshipService.createInternship(payload).subscribe({
@@ -1509,55 +1600,6 @@ export class InternshipManagementComponent implements OnInit {
         },
       });
     }
-  }
-
-  // --- Modal Thêm Intern ---
-  openAddMemberModal(): void {
-    this.addMemberForm.reset({
-      intern_id: '',
-      mentor_id: null,
-      status: 'ACTIVE',
-    });
-    this.isAddMemberModalVisible = true;
-  }
-
-  closeAddMemberModal(): void {
-    this.isAddMemberModalVisible = false;
-  }
-
-  saveAddMember(): void {
-    const current = this.selectedInternship();
-    if (!current) return;
-
-    if (this.addMemberForm.invalid) {
-      this.addMemberForm.markAllAsTouched();
-      return;
-    }
-
-    const formVal = this.addMemberForm.getRawValue();
-    this.isSavingMember.set(true);
-
-    this.internshipService
-      .addMember(current.id, {
-        intern_id: formVal.intern_id!,
-        mentor_id: formVal.mentor_id,
-        status: formVal.status ?? 'ACTIVE',
-      })
-      .subscribe({
-        next: () => {
-          this.message.success('Đã thêm thực tập sinh vào đợt thành công!');
-          this.isSavingMember.set(false);
-          this.closeAddMemberModal();
-          this.loadMembers(current.id);
-          this.loadInternships(); // Refresh members_count in table
-        },
-        error: (err) => {
-          this.message.error(
-            err?.error?.detail || 'Không thể thêm Intern (có thể đã tồn tại trong đợt).',
-          );
-          this.isSavingMember.set(false);
-        },
-      });
   }
 
   // --- Modal Chỉnh sửa Thực tập sinh ---
@@ -1615,7 +1657,7 @@ export class InternshipManagementComponent implements OnInit {
     }
 
     const payload: UpdateMemberPayload = {
-      status: formVal.status ?? undefined,
+      status: formVal.status !== member.status ? (formVal.status ?? undefined) : undefined,
       start_date: formVal.start_date || undefined,
       end_date: formVal.end_date || undefined,
       mentor_id: formVal.mentor_id || null,
@@ -1641,6 +1683,47 @@ export class InternshipManagementComponent implements OnInit {
   }
 
   // --- Helpers ---
+  protected configuredRoadmaps(internship: Internship): InternshipRoadmap[] {
+    if (internship.roadmaps) return internship.roadmaps;
+    const ids = new Set(internship.roadmap_ids ?? []);
+    return this.availableRoadmaps().filter((roadmap) => ids.has(roadmap.id));
+  }
+
+  protected isOriginallyConfigured(id: string): boolean {
+    const editing = this.editingInternship();
+    return (editing?.roadmap_ids ?? editing?.roadmaps?.map((roadmap) => roadmap.id) ?? []).includes(
+      id,
+    );
+  }
+
+  private validateRoadmapSelection(ids: string[]): boolean {
+    const positions = new Set<string>();
+    for (const id of new Set(ids)) {
+      const roadmap = this.roadmapOptions().find((item) => item.id === id);
+      if (!roadmap?.position || (roadmap.status !== 'ACTIVE' && !this.isOriginallyConfigured(id))) {
+        this.internshipForm.controls.roadmap_ids.setErrors({ invalidRoadmap: true });
+        this.internshipForm.controls.roadmap_ids.markAsTouched();
+        this.message.error(
+          'Chỉ chọn lộ trình đang hoạt động và đã được phân loại vị trí thực tập.',
+        );
+        return false;
+      }
+      if (positions.has(roadmap.position)) {
+        this.internshipForm.controls.roadmap_ids.setErrors({ duplicatePosition: true });
+        this.internshipForm.controls.roadmap_ids.markAsTouched();
+        this.message.error('Mỗi vị trí thực tập chỉ được chọn một lộ trình.');
+        return false;
+      }
+      positions.add(roadmap.position);
+    }
+    return true;
+  }
+
+  roadmapName(roadmapId: string | null): string {
+    if (!roadmapId) return 'Chưa giao';
+    return this.availableRoadmaps().find((roadmap) => roadmap.id === roadmapId)?.name ?? roadmapId;
+  }
+
   getStatusColor(status: InternshipStatus): string {
     switch (status) {
       case 'DRAFT':
@@ -1667,7 +1750,7 @@ export class InternshipManagementComponent implements OnInit {
       case 'ONGOING':
         return 'Đang diễn ra';
       case 'COMPLETED':
-        return 'Đã hoàn thành';
+        return 'Đã kết thúc';
       case 'CANCELLED':
         return 'Đã hủy';
       default:
@@ -1699,7 +1782,7 @@ export class InternshipManagementComponent implements OnInit {
       case 'STOPPED':
         return 'Tạm dừng';
       case 'COMPLETED':
-        return 'Hoàn thành';
+        return 'Đã kết thúc';
       default:
         return status;
     }

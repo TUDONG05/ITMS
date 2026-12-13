@@ -66,14 +66,34 @@
   }
 }
 
-.summary {
-  ::ng-deep .ant-card-body {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 24px;
-    flex-wrap: wrap;
+.quiz-done-btn {
+  background: #f3f4f6;
+  border-color: #d1d5db;
+  color: #6b7280;
+
+  &:hover,
+  &:focus {
+    background: #e5e7eb;
+    border-color: #9ca3af;
+    color: #4b5563;
   }
+}
+
+.summary__layout {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+}
+
+.summary__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.summary__layout > nz-progress {
+  flex: 0 0 auto;
 }
 
 .summary__count {
@@ -149,6 +169,7 @@
 
 .content-body {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.7;
   max-width: 70ch;
   margin-bottom: 16px;
@@ -190,6 +211,7 @@
 .question__text {
   margin: 0 0 4px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .options {
@@ -200,6 +222,8 @@
 
   label {
     margin-left: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -254,12 +278,10 @@
     width: 100%;
   }
 
-  .summary {
-    ::ng-deep .ant-card-body {
-      align-items: flex-start;
-      flex-direction: column;
-      gap: 16px;
-    }
+  .summary__layout {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
   }
 
   .row {

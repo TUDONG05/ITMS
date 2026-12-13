@@ -67,6 +67,7 @@ class Settings:
     ai_base_url: str = "https://ai-gateway.vercel.sh/v1"
     ai_model: str | None = None
     ai_timeout_seconds: float = 45.0
+    cron_secret: str | None = None
 
 
 @lru_cache
@@ -101,4 +102,5 @@ def get_settings() -> Settings:
         ai_base_url=os.getenv("ITMS_AI_BASE_URL", "https://ai-gateway.vercel.sh/v1"),
         ai_model=os.getenv("ITMS_AI_MODEL"),
         ai_timeout_seconds=float(os.getenv("ITMS_AI_TIMEOUT_SECONDS", "45")),
+        cron_secret=os.getenv("CRON_SECRET"),
     )
